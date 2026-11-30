@@ -223,31 +223,21 @@ function renderFarmerCards(filteredData = null) {
         let cardContainer = document.createElement("div");
         cardContainer.style.cssText = "background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; margin-bottom:16px; padding:16px; box-shadow:0 4px 6px -1px rgba(0,0,0,0.05);";
 
-        let vCount = farmer.generalVisits ? farmer.generalVisits.length : 0;
-        let fertCount = farmer.fertilizerHistory ? farmer.fertilizerHistory.length : 0;
         let actCount = farmer.fieldActivities ? farmer.fieldActivities.length : 0;
 
         let cardHeaderHtml = `
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid #f1f5f9; padding-bottom:10px; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
-                <div>
-                    <h3 style="margin:0 0 4px 0; color:#1e293b; font-size:17px; font-weight:700;">🌴 ${farmer.name}</h3>
-                    <div style="font-size:12px; color:#64748b; font-weight:500;">
-                        <span>Owner ID: <strong style="color:#334155;">${farmer.owner || 'N/A'}</strong></span> |
-                        <span>Cluster: <strong style="color:#334155;">${farmer.cluster || 'N/A'}</strong></span>
-                    </div>
-                </div>
-                <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                    <button onclick="viewFieldActivities(${fIdx})" style="background:#0d9488; color:white; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:600;">📋 Activities (${actCount})</button>
-                    <button onclick="viewGeneralVisits(${fIdx})" style="background:#8b5cf6; color:white; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:600;">🚶 Visit (${vCount})</button>
-                    <button onclick="viewFertilizers(${fIdx})" style="background:#f59e0b; color:white; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:600;">🌱 Fert (${fertCount})</button>
-                    <button onclick="viewFarmerFullHistory(${fIdx})" style="background:#0ea5e9; color:white; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:600;">📜 History</button>
-                    <button onclick="openFormModal('editFarmer', ${fIdx})" style="background:#3b82f6; color:white; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:600;">✏️ Edit</button>
-                    <button onclick="deleteFarmer(${fIdx})" style="background:#ef4444; color:white; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:600;">🗑️</button>
+            <div style="padding-bottom:10px; margin-bottom:10px;">
+                <h3 style="margin:0 0 4px 0; color:#1e293b; font-size:17px; font-weight:700;">🌴 ${farmer.name}</h3>
+                <div style="font-size:12px; color:#64748b; font-weight:500;">
+                    <span>Owner ID: <strong style="color:#334155;">${farmer.owner || 'N/A'}</strong></span> |
+                    <span>Cluster: <strong style="color:#334155;">${farmer.cluster || 'N/A'}</strong></span>
                 </div>
             </div>
-            <div style="background:#f8fafc; padding:8px 12px; border-radius:8px; font-size:12px; color:#475569; margin-bottom:10px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-                <div><strong>Phone:</strong> ${phoneDisplay}</div>
-                <div><strong>Supplier ID:</strong> ${farmer.supplierId || farmer.sap || 'N/A'}</div>
+            <div style="background:#f8fafc; padding:10px 12px; border-radius:8px; font-size:12px; color:#475569; margin-bottom:12px;">
+                <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                    <div><strong>Phone:</strong> ${phoneDisplay}</div>
+                    <div><strong>Supplier ID:</strong> ${farmer.supplierId || farmer.sap || 'N/A'}</div>
+                </div>
                 <div><strong>Supplier Name:</strong> ${farmer.supplier || 'N/A'}</div>
             </div>`;
 
@@ -259,21 +249,29 @@ function renderFarmerCards(filteredData = null) {
                     ? `<span style="color:#16a34a; font-weight:700; margin-right:4px;">🌱 [${land.plantYear}]</span>`
                     : '';
                 cardHeaderHtml += `
-                <div style="background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #10b981; padding:8px 12px; margin-top:6px; border-radius:6px; font-size:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div style="background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #10b981; padding:10px 12px; margin-top:8px; border-radius:6px; font-size:12px;">
                     <div>
                         <strong style="color:#0f172a;">${plantYearDisplay}Land ID: <span style="color:#2563eb;">${land.landId}</span></strong>
                         <span style="color:#64748b; margin-left:8px;">(${land.area} Acres)</span>
-                        <div style="color:#059669; font-size:11px; margin-top:2px;">Harvests: ${historyCount} records</div>
+                        <div style="color:#059669; font-size:11px; margin-top:3px;">Harvests: ${historyCount} records</div>
                     </div>
-                    <div style="display:flex; gap:6px; align-items:center;">
-                        <button onclick="selectFarmerForHarvest(${fIdx}, ${lIdx})" style="background:#d1fae5; color:#065f46; border:1px solid #10b981; padding:4px 8px; border-radius:6px; cursor:pointer; font-size:11px; font-weight:700;">🌴Harvest</button>
-                        <button onclick="deleteLand(${fIdx}, ${lIdx})" style="background:#fee2e2; color:#991b1b; border:1px solid #f87171; padding:4px 6px; border-radius:6px; cursor:pointer; font-size:11px;">🗑️</button>
+                    <div style="display:flex; gap:8px; align-items:center; margin-top:8px;">
+                        <button onclick="selectFarmerForHarvest(${fIdx}, ${lIdx})" style="background:#f0fdf4; color:#15803d; border:1px solid #86efac; padding:5px 12px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:600;">🌴<br>Harvest</button>
+                        <button onclick="deleteLand(${fIdx}, ${lIdx})" style="background:#fef2f2; color:#dc2626; border:1px solid #fca5a5; padding:8px 14px; border-radius:6px; cursor:pointer; font-size:13px;">🗑️</button>
                     </div>
                 </div>`;
             });
         } else {
-            cardHeaderHtml += `<div style="font-size:12px; color:#94a3b8; font-style:italic; padding:4px 0;">(ఈ రైతుకు భూమి వివరాలు లేవు)</div>`;
+            cardHeaderHtml += `<div style="font-size:12px; color:#94a3b8; font-style:italic; padding:4px 0 8px 0;">(ఈ రైతుకు భూమి వివరాలు లేవు)</div>`;
         }
+
+        cardHeaderHtml += `
+            <div style="display:flex; flex-direction:column; gap:7px; margin-top:14px; padding-top:12px; border-top:1px solid #f1f5f9;">
+                <button onclick="viewFieldActivities(${fIdx})" style="width:100%; background:#0d9488; color:white; border:none; padding:9px 12px; border-radius:6px; cursor:pointer; font-size:13px; font-weight:600;">📋 Activities (${actCount})</button>
+                <button onclick="viewFarmerFullHistory(${fIdx})" style="width:100%; background:#0ea5e9; color:white; border:none; padding:9px 12px; border-radius:6px; cursor:pointer; font-size:13px; font-weight:600;">📜 History</button>
+                <button onclick="openFormModal('editFarmer', ${fIdx})" style="width:100%; background:#3b82f6; color:white; border:none; padding:9px 12px; border-radius:6px; cursor:pointer; font-size:13px; font-weight:600;">✏️ Edit</button>
+                <button onclick="deleteFarmer(${fIdx})" style="width:100%; background:#ef4444; color:white; border:none; padding:9px 12px; border-radius:6px; cursor:pointer; font-size:13px; font-weight:600;">🗑️</button>
+            </div>`;
 
         cardContainer.innerHTML = cardHeaderHtml;
         fragment.appendChild(cardContainer);
