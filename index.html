@@ -68,6 +68,17 @@
             <label style="background:#ffc107; color:#000; padding:10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; text-align:center;">
                 📤 బ్యాకప్ అప్‌లోడ్ (Import) <input type="file" id="importFile" accept=".xlsx, .csv" onchange="importData(event)" style="display:none;">
             </label>
+          <!-- Day-wise Activity CSV కోసం -->
+<input type="date" id="actStartDate">
+<input type="date" id="actEndDate">
+<button id="downloadActivityCSV">📥 Activity CSV</button>
+
+<!-- Month End Garden Status కోసం -->
+<button onclick="openMonthGardenStatusModal()">📊 Month Garden Status</button>
+
+<!-- Supervisor View కోసం -->
+<button onclick="openSupervisorViewModal()">👔 Supervisor View</button>
+
             
             <!-- 10 Days Harvest Alert Icon -->
             <div style="position: relative; display: inline-flex; align-items: center; cursor: pointer; background: #fff; padding: 6px 12px; border: 1px solid #ccc; border-radius: 6px;" onclick="toggleHarvestPopup()">
@@ -174,12 +185,115 @@
         <div style="background:white; width:90%; max-width:420px; padding:20px; border-radius:10px; box-shadow:0 4px 10px rgba(0,0,0,0.2);">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom:1px solid #eee; padding-bottom:8px;">
                 <h3 id="formModalTitle" style="margin:0; font-size:16px; color:#1e293b;">Modal</h3>
-                <span style="font-size:20px; font-weight:bold; color:#888; cursor:pointer;" onclick="closeFormModal()">&times;</span>
+                <span style="font-size:20px; font-weight:bold; color:#888; cursor:pointer;" onclick="closeFormModal()">&times;
+               
+               </span>
             </div>
             <div id="formModalBody"></div>
         </div>
     </div>
-
+  
     <script src="script.js"></script>
+  <!-- FA డేటాను క్లౌడ్‌లోకి పంపే కోడ్ (index.html చివరలో పెట్టండి) -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  // ఇక్కడ మీ Firebase Config వివరాలు పేస్ట్ చేయండి
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  window.syncClusterToSupervisorCloud = async function(farmersList, faName) {
+    try {
+      const clusterMap = {};
+
+      (farmersList || []).forEach(farmer => {
+        const fCluster = String(farmer.cluster || "").trim();
+
+        // 1. Harvesting వివరాలు
+        (farmer.lands || []).forEach(land => {
+          const c = String(land.cluster || fCluster).trim();
+          if (!c) return;
+          if (!clusterMap[c]) clusterMap[c] = { harvesting: [], activities: [] };
+
+          (land.history || []).forEach(h => {
+            clusterMap[c].harvesting.push({
+              date: h.date || "",
+              farmerName: farmer.name || "",
+              ownerId: farmer.owner || "",
+              landId: land.landId || "",
+              acres: h.acres || land.area || 0,
+              tons: parseFloat(h.tons) || 0,
+              cc: h.weightBridge || "",
+              faName: faName || ""
+            });
+          });
+        });
+
+        // 2. Activities వివరాలు
+        (farmer.fieldActivities || []).forEach(act => {
+          const c = String(act.cluster || fCluster).trim();
+          if (!c) return;
+          if (!clusterMap[c]) clusterMap[c] = { harvesting: [], activities: [] };
+
+          if (act.activity === "Harvesting") {
+            clusterMap[c].harvesting.push({
+              date: act.date || "",
+              farmerName: farmer.name || "",
+              ownerId: act.ownerId || farmer.owner || "",
+              landId: act.landId || "",
+              acres: act.extentAcres || 0,
+              tons: parseFloat(act.estTons) || 0,
+              cc: "-",
+              faName: act.faName || faName || ""
+            });
+          } else {
+            clusterMap[c].activities.push({
+              date: act.date || "",
+              faName: act.faName || faName || "",
+              farmerName: farmer.name || "",
+              ownerId: act.ownerId || farmer.owner || "",
+              landId: act.landId || (farmer.lands && farmer.lands[0] ? farmer.lands[0].landId : ""),
+              activity: act.activity || "",
+              remarks: act.notes || "",
+              timeIn: act.timeIn || "",
+              timeOut: act.timeOut || "",
+              runningKms: act.runningKms || ""
+            });
+          }
+        });
+      });
+
+      for (const [clusterNo, payload] of Object.entries(clusterMap)) {
+        await setDoc(doc(db, "clusters_data", clusterNo), {
+          cluster: clusterNo,
+          updatedAt: new Date().toISOString(),
+          harvesting: payload.harvesting,
+          activities: payload.activities
+        }, { merge: true });
+      }
+    } catch (err) {
+      console.error("Cloud Sync Error:", err);
+    }
+  };
+
+  const originalSaveData = window.saveData;
+  if (typeof originalSaveData === "function") {
+    window.saveData = function() {
+      originalSaveData.apply(this, arguments);
+      window.syncClusterToSupervisorCloud(window.farmers || [], window.currentFAName || "");
+    };
+  }
+</script>
+
 </body>
 </html>
