@@ -2829,3 +2829,55 @@ function exportSyncBundleJSON() {
   }
   setTimeout(syncToSharedAppBridge, 500);
 })();
+// =========================================================
+// AUTOMATIC CLOUD SYNC (FIRST APP -> ADMIN APP)
+// =========================================================
+const FIREBASE_DB_URL = "https://oilpam-tracker-default-rtdb.firebaseio.com";
+const CLOUD_PENDING_QUEUE_KEY = "nbl_cloud_pending_queue_v1";
+
+async function pushFarmersToCloudAuto() {
+  if (!FIREBASE_DB_URL) return;
+  try {
+    const clusterTag = ((typeof farmers !== "undefined" && farmers[0] && farmers[0].cluster)
+      ? farmers[0].cluster
+      : ((typeof currentFAName !== "undefined" && currentFAName) ? currentFAName : "Cluster_Default"))
+      .replace(/[.#$\[\]\/]/g, "_");
+
+    const payload = {
+      updatedAt: new Date().toISOString(),
+      faName: (typeof currentFAName !== "undefined") ? (currentFAName || "") : "",
+      farmers: (typeof farmers !== "undefined" && Array.isArray(farmers)) ? farmers : []
+    };
+
+    const res = await fetch(`${FIREBASE_DB_URL}/clusters/${encodeURIComponent(clusterTag)}.json`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+
+    if (res.ok) {
+      localStorage.removeItem(CLOUD_PENDING_QUEUE_KEY);
+    } else {
+      localStorage.setItem(CLOUD_PENDING_QUEUE_KEY, "1");
+    }
+  } catch (err) {
+    localStorage.setItem(CLOUD_PENDING_QUEUE_KEY, "1");
+  }
+}
+
+window.addEventListener("online", () => {
+  if (localStorage.getItem(CLOUD_PENDING_QUEUE_KEY)) {
+    pushFarmersToCloudAuto();
+  }
+});
+
+(function attachAutoCloudSync() {
+  if (typeof window.saveData === "function") {
+    const prevSave = window.saveData;
+    window.saveData = function() {
+      prevSave();
+      pushFarmersToCloudAuto();
+    };
+  }
+  setTimeout(pushFarmersToCloudAuto, 1500);
+})();
