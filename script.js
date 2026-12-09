@@ -56,6 +56,11 @@ function normalizeDateStr(dateInput) {
 let farmers = JSON.parse(localStorage.getItem("nbl_farmers_data")) || JSON.parse(localStorage.getItem("farmersData")) || [];
 let currentFAName = localStorage.getItem("nbl_current_fa_name") || "";
 
+function getLandOldId(land) {
+    if (!land) return '';
+    return String(land.oldLandId || land.old_land_id || land['Old Land ID'] || '').trim();
+}
+
 function cleanupDuplicates() {
     if (!farmers || !Array.isArray(farmers) || farmers.length === 0) {
         farmers = [];
@@ -98,10 +103,12 @@ function cleanupDuplicates() {
             farmer.lands.forEach(land => {
                 let cleanLandId = String(land.landId || '').trim();
                 if (!cleanLandId) return;
+                let incomingOldId = getLandOldId(land);
                 let existingLand = existing.lands.find(l => String(l.landId || '').trim().toLowerCase() === cleanLandId.toLowerCase());
                 if (!existingLand) {
                     existingLand = {
                         landId: land.landId,
+                        oldLandId: incomingOldId,
                         cluster: land.cluster || farmer.cluster || '',
                         area: parseFloat(land.area) || 0,
                         plantYear: land.plantYear || land.plantationYear || 'N/A',
@@ -109,6 +116,7 @@ function cleanupDuplicates() {
                     };
                     existing.lands.push(existingLand);
                 } else {
+                    if (incomingOldId && !existingLand.oldLandId) existingLand.oldLandId = incomingOldId;
                     if (land.area > 0) existingLand.area = parseFloat(land.area);
                     if (land.plantYear || land.plantationYear) existingLand.plantYear = land.plantYear || land.plantationYear;
                 }
@@ -137,8 +145,8 @@ let farmerSearchMap = new Map();
 function buildSearchIndex() {
     farmerSearchMap.clear();
     farmers.forEach((farmer, idx) => {
-        let landIds = (farmer.lands || []).map(l => `${l.plantYear || ''} ${l.landId || ''}`).join(' ');
-        let actStr = (farmer.fieldActivities || []).map(a => `${a.faName || ''} ${a.activity || ''} ${a.landId || ''} ${a.supplierName || ''} ${a.surveyType || ''} ${a.weighBridge || ''} ${a.cropMgmt || ''} ${a.irrigationType || ''} ${a.irrigationStatus || ''} ${a.nutrientApplied || ''} ${a.dpdIdentified || ''} ${a.treatmentChemical || ''} ${a.mulchingType || ''} ${a.herbicideName || ''} ${a.docCollected || ''} ${a.deptPurpose || ''} ${a.sampleType || ''} ${a.notes || ''} ${(a.purposes || []).join(' ')} ${(a.observations || []).join(' ')}`).join(' ');
+        let landIds = (farmer.lands || []).map(l => `${l.plantYear || ''} ${l.landId || ''} ${getLandOldId(l)}`).join(' ');
+        let actStr = (farmer.fieldActivities || []).map(a => `${a.faName || ''} ${a.activity || ''} ${a.landId || ''} ${a.oldLandId || ''} ${a.supplierName || ''} ${a.surveyType || ''} ${a.weighBridge || ''} ${a.cropMgmt || ''} ${a.irrigationType || ''} ${a.irrigationStatus || ''} ${a.nutrientApplied || ''} ${a.dpdIdentified || ''} ${a.treatmentChemical || ''} ${a.mulchingType || ''} ${a.herbicideName || ''} ${a.docCollected || ''} ${a.deptPurpose || ''} ${a.sampleType || ''} ${a.notes || ''} ${(a.purposes || []).join(' ')} ${(a.observations || []).join(' ')}`).join(' ');
         let key = `${farmer.name || ''} ${farmer.owner || ''} ${farmer.sap || ''} ${farmer.phone || ''} ${farmer.supplierId || ''} ${farmer.supplier || ''} ${farmer.cluster || ''} ${landIds} ${actStr}`.toLowerCase();
         farmerSearchMap.set(idx, key);
     });
@@ -248,11 +256,13 @@ function renderFarmerCards(filteredData = null) {
                 let plantYearDisplay = (land.plantYear && land.plantYear !== 'N/A')
                     ? `<span style="color:#16a34a; font-weight:700; margin-right:4px;">🌱 [${land.plantYear}]</span>`
                     : '';
+                let oldLandVal = getLandOldId(land);
                 cardHeaderHtml += `
                 <div style="background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #10b981; padding:10px 12px; margin-top:8px; border-radius:6px; font-size:12px;">
                     <div>
                         <strong style="color:#0f172a;">${plantYearDisplay}Land ID: <span style="color:#2563eb;">${land.landId}</span></strong>
                         <span style="color:#64748b; margin-left:8px;">(${land.area} Acres)</span>
+                        <div style="color:#475569; font-size:11.5px; margin-top:3px;"><strong>Old Land ID:</strong> <span style="color:#0f766e; font-weight:600;">${oldLandVal || 'N/A'}</span></div>
                         <div style="color:#059669; font-size:11px; margin-top:3px;">Harvests: ${historyCount} records</div>
                     </div>
                     <div style="display:flex; gap:8px; align-items:center; margin-top:8px;">
@@ -304,159 +314,30 @@ const FIELD_ACTIVITY_OPTIONS = [
     "Nursery visit"
 ];
 
-const VISIT_PURPOSES = [
-    "Lead conversion",
-    "Document Collection",
-    "Cash Collection",
-    "Saplings Lifting"
-];
-
-const GROUNDING_PURPOSES = [
-    "Marking",
-    "Grounding Verification",
-    "Saplings Verification",
-    "Labour Engagement for Grounding",
-    "Others"
-];
-
-const YOUNG_GARDEN_OBSERVATIONS = [
-    "Cultivation upto base of stem",
-    "Tying of fronds",
-    "Irrigation stress",
-    "Poor management / Neglect",
-    "Pruning",
-    "Irregular fertizer application",
-    "Rhinoceros beetle attack",
-    "Bud rot",
-    "Good practices followed"
-];
-
-const HARVEST_QUALITIES = [
-    "Ripe FFB with loose fruit",
-    "Under ripe bunches observed",
-    "Few unripe bunches observed"
-];
-
-const LOOSE_FRUIT_COLLECTION_TYPES = [
-    "Bags",
-    "Truck along with FFB",
-    "Separate loose fruit truck"
-];
-
-const BORDER_COMPANIES = [
-    "TG OIL FED",
-    "GODREJ",
-    "3F",
-    "AP OIL FED"
-];
-
-const SURVEY_TYPES = [
-    "Existing gardens / fields",
-    "General survey"
-];
-
-const REJECTED_DISCUSSION_TYPES = [
-    "Physical meeting",
-    "Phone conversation"
-];
-
-const REJECTED_DISCUSSED_WITH = [
-    "Harvester",
-    "Supplier",
-    "Land owner (if different from supplier)",
-    "Care Taker"
-];
-
-const REJECTED_DISCUSSION_POINTS = [
-    "Unripe bunches",
-    "Under ripe bunches",
-    "Disease / Waste bunches",
-    "Ablation bunches",
-    "Long stacks",
-    "Loose fruit",
-    "Other"
-];
-
-const WEIGHBRIDGE_NAMES = [
-    "NBL Weighbridge - 1",
-    "NBL Weighbridge - 2",
-    "Collection Centre - 1",
-    "Collection Centre - 2",
-    "Other"
-];
-
-const WEIGHBRIDGE_PURPOSES = [
-    "General",
-    "Evening Closing visit",
-    "Meeting",
-    "Activity Book Update",
-    "Issue Handling",
-    "Documents Submission",
-    "Cash Submission",
-    "Other"
-];
-
-const CROP_MANAGEMENT_OPTIONS = [
-    "Irrigation Management",
-    "Fertilizer Application",
-    "Deficiency / Pest / Disease",
-    "Treatment / Remedy Action",
-    "Mulching",
-    "Garden Activity -Pruning /Basin Making",
-    "Herbicide Application",
-    "Others"
-];
-
+const VISIT_PURPOSES = ["Lead conversion", "Document Collection", "Cash Collection", "Saplings Lifting"];
+const GROUNDING_PURPOSES = ["Marking", "Grounding Verification", "Saplings Verification", "Labour Engagement for Grounding", "Others"];
+const YOUNG_GARDEN_OBSERVATIONS = ["Cultivation upto base of stem", "Tying of fronds", "Irrigation stress", "Poor management / Neglect", "Pruning", "Irregular fertizer application", "Rhinoceros beetle attack", "Bud rot", "Good practices followed"];
+const HARVEST_QUALITIES = ["Ripe FFB with loose fruit", "Under ripe bunches observed", "Few unripe bunches observed"];
+const LOOSE_FRUIT_COLLECTION_TYPES = ["Bags", "Truck along with FFB", "Separate loose fruit truck"];
+const BORDER_COMPANIES = ["TG OIL FED", "GODREJ", "3F", "AP OIL FED"];
+const SURVEY_TYPES = ["Existing gardens / fields", "General survey"];
+const REJECTED_DISCUSSION_TYPES = ["Physical meeting", "Phone conversation"];
+const REJECTED_DISCUSSED_WITH = ["Harvester", "Supplier", "Land owner (if different from supplier)", "Care Taker"];
+const REJECTED_DISCUSSION_POINTS = ["Unripe bunches", "Under ripe bunches", "Disease / Waste bunches", "Ablation bunches", "Long stacks", "Loose fruit", "Other"];
+const WEIGHBRIDGE_NAMES = ["NBL Weighbridge - 1", "NBL Weighbridge - 2", "Collection Centre - 1", "Collection Centre - 2", "Other"];
+const WEIGHBRIDGE_PURPOSES = ["General", "Evening Closing visit", "Meeting", "Activity Book Update", "Issue Handling", "Documents Submission", "Cash Submission", "Other"];
+const CROP_MANAGEMENT_OPTIONS = ["Irrigation Management", "Fertilizer Application", "Deficiency / Pest / Disease", "Treatment / Remedy Action", "Mulching", "Garden Activity -Pruning /Basin Making", "Herbicide Application", "Others"];
 const IRRIGATION_TYPES = ["Drip", "Flood", "Channel", "Neglected"];
 const IRRIGATION_STATUSES = ["Fully Irrigated", "Medium Irrigation", "Poor Irrigation"];
 const NUTRIENT_APPLIED_OPTIONS = ["Micro nutrient", "FYM / Manure/ Bios", "Macro nutrient"];
 const DPD_IDENTIFIED_OPTIONS = ["Disease", "Pest", "Deficiency"];
-const TREATMENT_METHODS = [
-    "Soil drenching",
-    "Root feeding",
-    "Spraying",
-    "Stem injection",
-    "Chemical Application",
-    "Pocket Placement"
-];
+const TREATMENT_METHODS = ["Soil drenching", "Root feeding", "Spraying", "Stem injection", "Chemical Application", "Pocket Placement"];
 const MULCHING_TYPES = ["Basin mulching", "Full garden mulching"];
 const MULCHING_TOOLS = ["Manual", "Chaff cutter"];
-
-const DOCS_COLLECTED_OPTIONS = [
-    "Code Activation",
-    "Lease / Family codes",
-    "Land Adding",
-    "Land Transfer",
-    "Bank / Phone number change",
-    "Duplicate supply card",
-    "VHA / DHO docs",
-    "Other"
-];
-
-const DEPT_VISIT_PURPOSES = [
-    "Identification documents",
-    "claim documents",
-    "New plantation verification / photos",
-    "Krishimapper registration",
-    "Maintenance bills",
-    "Intercrop bills",
-    "Name difference letter / IB Issues",
-    "Death Affidavit",
-    "Department meeting",
-    "Field survey / inspection",
-    "Other"
-];
-
-const SAPLING_VARIETIES = [
-    "Imported",
-    "Indigenous"
-];
-
-const SAMPLE_TYPES = [
-    "Soil Sample",
-    "Leaf Sample",
-    "Both Soil & Leaf Sample"
-];
+const DOCS_COLLECTED_OPTIONS = ["Code Activation", "Lease / Family codes", "Land Adding", "Land Transfer", "Bank / Phone number change", "Duplicate supply card", "VHA / DHO docs", "Other"];
+const DEPT_VISIT_PURPOSES = ["Identification documents", "claim documents", "New plantation verification / photos", "Krishimapper registration", "Maintenance bills", "Intercrop bills", "Name difference letter / IB Issues", "Death Affidavit", "Department meeting", "Field survey / inspection", "Other"];
+const SAPLING_VARIETIES = ["Imported", "Indigenous"];
+const SAMPLE_TYPES = ["Soil Sample", "Leaf Sample", "Both Soil & Leaf Sample"];
 
 function toggleCropSubSections() {
     const sel = document.querySelector("input[name='cmOptionRadio']:checked");
@@ -537,6 +418,7 @@ function viewFieldActivities(fIdx) {
     let totalAcresSum = (farmer.lands || []).reduce((sum, l) => sum + (parseFloat(l.area) || 0), 0);
     let defaultOwnerId = farmer.owner || farmer.sap || farmer.supplierId || "";
     let defaultLandId = firstLand ? firstLand.landId : "";
+    let defaultOldLandId = firstLand ? getLandOldId(firstLand) : "";
     let defaultSupplierName = farmer.supplier || "";
     let defaultSupplierCode = farmer.supplierId || farmer.sap || "";
 
@@ -650,6 +532,10 @@ function viewFieldActivities(fIdx) {
                     <input type="text" id="ygLandId" value="${defaultLandId}" placeholder="Please enter at least 10 characters" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
                 </div>
                 <div>
+                    <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">Old Land ID</label>
+                    <input type="text" id="ygOldLandId" value="${defaultOldLandId}" placeholder="Enter Old Land ID" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+                </div>
+                <div>
                     <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">11. Intercrop at the time of visit *</label>
                     <input type="text" id="ygIntercrop" placeholder="Enter your answer" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
                 </div>
@@ -689,6 +575,10 @@ function viewFieldActivities(fIdx) {
                 <div>
                     <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">9. Land ID (Ex: 1400004455) *</label>
                     <input type="text" id="hvLandId" value="${defaultLandId}" placeholder="Please enter at least 10 characters" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+                </div>
+                <div>
+                    <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">Old Land ID</label>
+                    <input type="text" id="hvOldLandId" value="${defaultOldLandId}" placeholder="Enter Old Land ID" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
                 </div>
                 <div>
                     <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">10. Extent of land being harvested in acres *</label>
@@ -776,6 +666,10 @@ function viewFieldActivities(fIdx) {
                 <div>
                     <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">9. Land ID: *</label>
                     <input type="text" id="cmLandId" value="${defaultLandId}" placeholder="Please enter at least 10 characters" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+                </div>
+                <div>
+                    <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">Old Land ID</label>
+                    <input type="text" id="cmOldLandId" value="${defaultOldLandId}" placeholder="Enter Old Land ID" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
                 </div>
                 <div>
                     <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">10. Extent of land in Acres *</label>
@@ -947,6 +841,10 @@ function viewFieldActivities(fIdx) {
                     <input type="text" id="scLandId" value="${defaultLandId}" placeholder="Please enter at least 10 characters" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
                 </div>
                 <div>
+                    <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">Old Land ID</label>
+                    <input type="text" id="scOldLandId" value="${defaultOldLandId}" placeholder="Enter Old Land ID" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+                </div>
+                <div>
                     <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">9. Owner ID *</label>
                     <input type="text" id="scOwnerId" value="${defaultOwnerId}" placeholder="Please enter at least 10 characters" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
                 </div>
@@ -1028,15 +926,16 @@ function renderFAList(fIdx) {
     let html = `<h4 style="margin:8px 0 8px 0; color:#374151; font-size:14px;">సేవ్ చేసిన యాక్టివిటీలు (${activities.length})</h4>`;
     activities.forEach((act, aIdx) => {
         let extraDetails = "";
+        let oldIdTag = act.oldLandId ? ` | <strong>Old Land ID:</strong> ${act.oldLandId}` : "";
 
         if (act.activity === "Plantation Extension") {
             extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Total Land:</strong> ${act.totalLand || '-'} Ac | <strong>Proposed:</strong> ${act.proposedLand || '-'} Ac${act.purposes && act.purposes.length ? `<br><strong>Purpose:</strong> ${act.purposes.join(", ")}` : ''}</div>`;
         } else if (act.activity === "Grounding Followup") {
             extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Owner/Tally ID:</strong> ${act.ownerId || '-'} | <strong>Extent:</strong> ${act.extentAcres || '-'} Ac | <strong>Saplings:</strong> ${act.saplingsCount || '-'}${act.groundingPurpose ? `<br><strong>Purpose:</strong> ${act.groundingPurpose}` : ''}</div>`;
         } else if (act.activity === "Young Gardens Management") {
-            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Owner ID:</strong> ${act.ownerId || '-'} | <strong>Land ID:</strong> ${act.landId || '-'}<br><strong>Intercrop:</strong> ${act.intercrop || '-'} | <strong>Gap Fillings:</strong> ${act.gapFillings || '-'}<br><strong>Irrigation:</strong> ${act.irrigation || '-'} | <strong>Fertilizer:</strong> ${act.fertilizer || '-'} | <strong>Basin:</strong> ${act.basin || '-'} | <strong>Ablation:</strong> ${act.ablation || '-'}${act.observations && act.observations.length ? `<br><strong>Observations:</strong> ${act.observations.join(", ")}` : ''}</div>`;
+            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Owner ID:</strong> ${act.ownerId || '-'} | <strong>Land ID:</strong> ${act.landId || '-'}${oldIdTag}<br><strong>Intercrop:</strong> ${act.intercrop || '-'} | <strong>Gap Fillings:</strong> ${act.gapFillings || '-'}<br><strong>Irrigation:</strong> ${act.irrigation || '-'} | <strong>Fertilizer:</strong> ${act.fertilizer || '-'} | <strong>Basin:</strong> ${act.basin || '-'} | <strong>Ablation:</strong> ${act.ablation || '-'}${act.observations && act.observations.length ? `<br><strong>Observations:</strong> ${act.observations.join(", ")}` : ''}</div>`;
         } else if (act.activity === "Harvesting") {
-            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Owner Code:</strong> ${act.ownerId || '-'} | <strong>Land ID:</strong> ${act.landId || '-'}<br><strong>Harvest Acres:</strong> ${act.extentAcres || '-'} | <strong>Est. FFB Tons:</strong> ${act.estTons || '-'} T<br><strong>Quality:</strong> ${act.quality || '-'} | <strong>Loose Fruit:</strong> ${act.looseObserved || '-'}${act.looseTypes && act.looseTypes.length ? `<br><strong>Collection Type:</strong> ${act.looseTypes.join(", ")}` : ''}${act.nextHarvestDate ? `<br><strong>Next Harvest Date:</strong> ${act.nextHarvestDate}` : ''}</div>`;
+            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Owner Code:</strong> ${act.ownerId || '-'} | <strong>Land ID:</strong> ${act.landId || '-'}${oldIdTag}<br><strong>Harvest Acres:</strong> ${act.extentAcres || '-'} | <strong>Est. FFB Tons:</strong> ${act.estTons || '-'} T<br><strong>Quality:</strong> ${act.quality || '-'} | <strong>Loose Fruit:</strong> ${act.looseObserved || '-'}${act.looseTypes && act.looseTypes.length ? `<br><strong>Collection Type:</strong> ${act.looseTypes.join(", ")}` : ''}${act.nextHarvestDate ? `<br><strong>Next Harvest Date:</strong> ${act.nextHarvestDate}` : ''}</div>`;
         } else if (act.activity === "Rejected FFB Feedback") {
             extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Supplier ID:</strong> ${act.supplierCode || '-'} | <strong>Supplier Name:</strong> ${act.supplierName || '-'} | <strong>Rejected Bunches:</strong> ${act.rejectedCount || '-'}<br><strong>Discussion Type:</strong> ${act.discussionType || '-'}${act.discussedWith && act.discussedWith.length ? `<br><strong>Discussed With:</strong> ${act.discussedWith.join(", ")}` : ''}${act.discussionPoints && act.discussionPoints.length ? `<br><strong>Points:</strong> ${act.discussionPoints.join(", ")}` : ''}${act.farmerResponse ? `<br><strong>Farmer Response:</strong> ${act.farmerResponse}` : ''}</div>`;
         } else if (act.activity === "Weighbrige visit") {
@@ -1056,7 +955,7 @@ function renderFAList(fIdx) {
             } else if (act.cropMgmt === "Herbicide Application") {
                 subInfo = `<br><strong>Herbicide:</strong> ${act.herbicideName || '-'} | <strong>Dosage/Acre:</strong> ${act.herbicideDosage || '-'}`;
             }
-            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Owner Code:</strong> ${act.ownerId || '-'} | <strong>Land ID:</strong> ${act.landId || '-'} | <strong>Extent:</strong> ${act.extentAcres || '-'} Ac<br><strong>Crop Management:</strong> ${act.cropMgmt || '-'}${subInfo}</div>`;
+            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Owner Code:</strong> ${act.ownerId || '-'} | <strong>Land ID:</strong> ${act.landId || '-'}${oldIdTag} | <strong>Extent:</strong> ${act.extentAcres || '-'} Ac<br><strong>Crop Management:</strong> ${act.cropMgmt || '-'}${subInfo}</div>`;
         } else if (act.activity === "Farmer general visit") {
             extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Supplier Code:</strong> ${act.supplierCode || '-'} | <strong>Owner Code:</strong> ${act.ownerId || '-'}<br><strong>Purpose of Visit:</strong> ${act.visitPurposeText || '-'}</div>`;
         } else if (act.activity === "Farmer services (docs)") {
@@ -1066,7 +965,7 @@ function renderFAList(fIdx) {
         } else if (act.activity === "Saplings Unloading") {
             extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;">${act.saplingVarieties && act.saplingVarieties.length ? `<strong>Variety:</strong> ${act.saplingVarieties.join(", ")} | ` : ''}<strong>Place:</strong> ${act.unloadPlace || '-'}<br><strong>Saplings Unloaded:</strong> ${act.saplingsUnloaded || '-'} | <strong>No. of Farmers:</strong> ${act.unloadFarmersCount || '-'}</div>`;
         } else if (act.activity === "Samples Collection") {
-            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Land ID:</strong> ${act.landId || '-'} | <strong>Owner ID:</strong> ${act.ownerId || '-'} | <strong>Sample Type:</strong> ${act.sampleType || '-'}</div>`;
+            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Land ID:</strong> ${act.landId || '-'}${oldIdTag} | <strong>Owner ID:</strong> ${act.ownerId || '-'} | <strong>Sample Type:</strong> ${act.sampleType || '-'}</div>`;
         } else if (act.activity === "Outgoing FFB Tracking") {
             extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Supplier Name:</strong> ${act.supplierName || '-'} | <strong>Supplier Code:</strong> ${act.supplierCode || '-'}<br><strong>Border Company:</strong> ${act.borderCompany || '-'} | <strong>FFB Returned / Supplied:</strong> ${act.ffbReturnedSupplied || '-'}</div>`;
         } else if (act.activity === "Garden / Field Survey") {
@@ -1107,6 +1006,9 @@ function saveFieldActivity(fIdx) {
     let timeOut = document.getElementById("faTimeOut").value.trim();
     let runningKms = document.getElementById("faRunningKms").value.trim();
 
+    let firstLand = (farmers[fIdx] && farmers[fIdx].lands && farmers[fIdx].lands.length > 0) ? farmers[fIdx].lands[0] : null;
+    let fallbackOldLandId = firstLand ? getLandOldId(firstLand) : "";
+
     let record = {
         date,
         faName: faName || "",
@@ -1120,6 +1022,7 @@ function saveFieldActivity(fIdx) {
         purposes: [],
         ownerId: "",
         landId: "",
+        oldLandId: fallbackOldLandId,
         extentAcres: "",
         saplingsCount: "",
         groundingPurpose: "",
@@ -1191,6 +1094,7 @@ function saveFieldActivity(fIdx) {
         let ygName = document.getElementById("ygOwnerName").value.trim();
         record.ownerId = document.getElementById("ygOwnerId").value.trim();
         record.landId = document.getElementById("ygLandId").value.trim();
+        record.oldLandId = (document.getElementById("ygOldLandId") ? document.getElementById("ygOldLandId").value.trim() : "") || fallbackOldLandId;
         record.intercrop = document.getElementById("ygIntercrop").value.trim();
         record.gapFillings = document.getElementById("ygGapFillings").value.trim();
         record.irrigation = (document.querySelector("input[name='ygIrrigationRadio']:checked") || {}).value || "";
@@ -1202,6 +1106,7 @@ function saveFieldActivity(fIdx) {
     } else if (activity === "Harvesting") {
         record.ownerId = document.getElementById("hvOwnerCode").value.trim();
         record.landId = document.getElementById("hvLandId").value.trim();
+        record.oldLandId = (document.getElementById("hvOldLandId") ? document.getElementById("hvOldLandId").value.trim() : "") || fallbackOldLandId;
         record.extentAcres = document.getElementById("hvExtentAcres").value.trim();
         record.estTons = document.getElementById("hvEstTons").value.trim();
         record.quality = (document.querySelector("input[name='hvQualityRadio']:checked") || {}).value || "";
@@ -1230,6 +1135,7 @@ function saveFieldActivity(fIdx) {
     } else if (activity === "Yielding Gardens Management") {
         record.ownerId = document.getElementById("cmOwnerCode").value.trim();
         record.landId = document.getElementById("cmLandId").value.trim();
+        record.oldLandId = (document.getElementById("cmOldLandId") ? document.getElementById("cmOldLandId").value.trim() : "") || fallbackOldLandId;
         record.extentAcres = document.getElementById("cmExtentAcres").value.trim();
         record.cropMgmt = (document.querySelector("input[name='cmOptionRadio']:checked") || {}).value || "";
 
@@ -1280,6 +1186,7 @@ function saveFieldActivity(fIdx) {
         record.unloadFarmersCount = document.getElementById("suFarmersCount").value.trim();
     } else if (activity === "Samples Collection") {
         record.landId = document.getElementById("scLandId").value.trim();
+        record.oldLandId = (document.getElementById("scOldLandId") ? document.getElementById("scOldLandId").value.trim() : "") || fallbackOldLandId;
         record.ownerId = document.getElementById("scOwnerId").value.trim();
         record.sampleType = (document.querySelector("input[name='scTypeRadio']:checked") || {}).value || "";
     } else if (activity === "Outgoing FFB Tracking") {
@@ -1291,6 +1198,13 @@ function saveFieldActivity(fIdx) {
         if (record.supplierCode) farmers[fIdx].supplierId = record.supplierCode;
     } else if (activity === "Garden / Field Survey") {
         record.surveyType = (document.querySelector("input[name='svTypeRadio']:checked") || {}).value || "";
+    }
+
+    if (record.landId && record.oldLandId && farmers[fIdx].lands) {
+        let matchedLand = farmers[fIdx].lands.find(l => String(l.landId || '').trim().toLowerCase() === record.landId.toLowerCase());
+        if (matchedLand && !matchedLand.oldLandId) {
+            matchedLand.oldLandId = record.oldLandId;
+        }
     }
 
     if (!date || !activity) {
@@ -1328,13 +1242,19 @@ function buildActivityReportRows(startDate = "", endDate = "", includeHarvesting
     let rows = [];
     farmers.forEach(farmer => {
         let acts = farmer.fieldActivities || [];
+        let firstLand = (farmer.lands && farmer.lands.length > 0) ? farmer.lands[0] : null;
         acts.forEach(act => {
             if (!includeHarvesting && act.activity === "Harvesting") return;
             let aDate = normalizeDateStr(act.date);
             if (startDate && aDate < startDate) return;
             if (endDate && aDate > endDate) return;
 
+            let resolvedLandId = act.landId || (firstLand ? firstLand.landId : '');
+            let matchedLand = (farmer.lands || []).find(l => String(l.landId || '').trim().toLowerCase() === String(resolvedLandId).trim().toLowerCase()) || firstLand;
+            let resolvedOldLandId = act.oldLandId || (matchedLand ? getLandOldId(matchedLand) : '');
+
             let detailsArr = [];
+            if (resolvedOldLandId) detailsArr.push(`OldLandID:${resolvedOldLandId}`);
             if (act.totalLand || act.proposedLand) detailsArr.push(`Total:${act.totalLand || 0}Ac, Proposed:${act.proposedLand || 0}Ac`);
             if (act.purposes && act.purposes.length) detailsArr.push(`Purpose:${act.purposes.join(" / ")}`);
             if (act.groundingPurpose) detailsArr.push(`Purpose:${act.groundingPurpose}`);
@@ -1385,8 +1305,9 @@ function buildActivityReportRows(startDate = "", endDate = "", includeHarvesting
                 faName: act.faName || currentFAName || '',
                 ownerId: act.ownerId || farmer.owner || '',
                 farmerName: farmer.name || '',
-                landId: act.landId || (farmer.lands && farmer.lands[0] ? farmer.lands[0].landId : ''),
-                acres: act.extentAcres || act.totalLand || (farmer.lands && farmer.lands[0] ? farmer.lands[0].area : ''),
+                landId: resolvedLandId,
+                oldLandId: resolvedOldLandId,
+                acres: act.extentAcres || act.totalLand || (firstLand ? firstLand.area : ''),
                 activity: act.activity || '',
                 details: detailsArr.join(" | "),
                 remarks: act.notes || '',
@@ -1413,7 +1334,7 @@ function downloadActivityCSV(customStart = null, customEnd = null) {
 
     let headers = [
         "S.No", "Date", "Cluster No.", "FA Name", "Owner ID", "Farmer Name",
-        "Land ID", "Acres", "Activity", "Activity Details", "Remarks",
+        "Land ID", "Old Land ID", "Acres", "Activity", "Activity Details", "Remarks",
         "Time-in", "Time-out", "Running Kms"
     ];
     let csvRows = [headers.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")];
@@ -1421,7 +1342,7 @@ function downloadActivityCSV(customStart = null, customEnd = null) {
     rows.forEach((r, idx) => {
         let row = [
             idx + 1, r.date, r.cluster, r.faName, r.ownerId, r.farmerName,
-            r.landId, r.acres, r.activity, r.details, r.remarks,
+            r.landId, r.oldLandId, r.acres, r.activity, r.details, r.remarks,
             r.timeIn, r.timeOut, r.runningKms
         ];
         csvRows.push(row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
@@ -1473,6 +1394,7 @@ function getMonthGardenStatusList(monthStr = null) {
                     ownerId: farmer.owner || "-",
                     farmerName: farmer.name || "-",
                     landId: land.landId || "-",
+                    oldLandId: getLandOldId(land) || "-",
                     plantYear: land.plantYear || "N/A",
                     acres: land.area || 0,
                     status: isEntered ? "Entered" : "Pending",
@@ -1490,6 +1412,7 @@ function getMonthGardenStatusList(monthStr = null) {
                 ownerId: farmer.owner || "-",
                 farmerName: farmer.name || "-",
                 landId: "No Land",
+                oldLandId: "-",
                 plantYear: "-",
                 acres: 0,
                 status: isEntered ? "Entered" : "Pending",
@@ -1576,7 +1499,7 @@ function renderMonthGardenStatusBody() {
                 <td style="padding:6px;">${idx + 1}</td>
                 <td style="padding:6px;">${item.cluster}</td>
                 <td style="padding:6px;"><strong>${item.farmerName}</strong><br><span style="color:#64748b;">ID: ${item.ownerId}</span></td>
-                <td style="padding:6px;"><strong>${item.landId}</strong> (${item.acres} Ac)</td>
+                <td style="padding:6px;"><strong>${item.landId}</strong> (${item.acres} Ac)<br><span style="color:#0f766e;">Old: ${item.oldLandId}</span></td>
                 <td style="padding:6px;"><span style="${badgeStyle} padding:3px 7px; border-radius:999px; font-weight:700;">${statusLabel}</span></td>
                 <td style="padding:6px;">${item.activitiesList}<br><span style="color:#64748b;">FA: ${item.faName} | ${item.lastDate}</span></td>
             </tr>
@@ -1610,7 +1533,7 @@ function downloadMonthGardenStatusCSV() {
 
     let headers = [
         "S.No", "Month", "Cluster No.", "Owner ID", "Farmer Name",
-        "Land ID", "Plantation Year", "Acres", "Status (Entered/Pending)",
+        "Land ID", "Old Land ID", "Plantation Year", "Acres", "Status (Entered/Pending)",
         "Activities Count", "Activities", "FA Name", "Last Activity Date"
     ];
     let csvRows = [headers.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")];
@@ -1618,7 +1541,7 @@ function downloadMonthGardenStatusCSV() {
     list.forEach((item, idx) => {
         let row = [
             idx + 1, item.month, item.cluster, item.ownerId, item.farmerName,
-            item.landId, item.plantYear, item.acres, item.status,
+            item.landId, item.oldLandId, item.plantYear, item.acres, item.status,
             item.activitiesCount, item.activitiesList, item.faName, item.lastDate
         ];
         csvRows.push(row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
@@ -1964,6 +1887,7 @@ function renderHarvestedTable() {
                                 farmerName: farmer.name,
                                 sapId: farmer.owner || farmer.sap || farmer.supplierId || '-',
                                 landId: land.landId,
+                                oldLandId: getLandOldId(land) || '-',
                                 date: latestHarvest.date,
                                 tons: latestHarvest.tons || 0,
                                 days: diffDays
@@ -1990,7 +1914,7 @@ function renderHarvestedTable() {
         div.innerHTML = `
             <div>
                 <strong style="color: #333; font-size:13px;">${index + 1}. ${item.farmerName}</strong><br>
-                <span style="color: #555;">Owner/SAP ID: ${item.sapId} | Land ID: <b>${item.landId}</b></span><br>
+                <span style="color: #555;">Owner/SAP ID: ${item.sapId} | Land ID: <b>${item.landId}</b> | Old: <b>${item.oldLandId}</b></span><br>
                 <span style="color: #d32f2f; font-weight:bold;">చివరి హార్వెస్ట్: ${displayDate} (${item.days} రోజులు పూర్తి అయ్యాయి )</span>
             </div>
             <button onclick="markHarvestDone(${item.fIdx}, ${item.lIdx}, ${item.hIdx})" style="background:#28a745; color:white; border:none; padding:5px 10px; border-radius:4px; cursor:pointer; font-size:11px; font-weight:bold;">Done</button>
@@ -2044,6 +1968,7 @@ function renderTodayHarvestTable() {
                                 farmerName: farmer.name,
                                 sapId: farmer.owner || farmer.sap || farmer.supplierId || '-',
                                 landId: land.landId,
+                                oldLandId: getLandOldId(land) || '-',
                                 date: h.date,
                                 tons: h.tons || 0,
                                 acres: h.acres || 0,
@@ -2068,7 +1993,7 @@ function renderTodayHarvestTable() {
         div.innerHTML = `
             <div>
                 <strong style="color: #333; font-size:13px;">${idx + 1}. ${item.farmerName}</strong><br>
-                <span style="color: #666;">Owner ID: ${item.sapId} | Land: ${item.landId} | CC: ${item.weightBridge}</span><br>
+                <span style="color: #666;">Owner ID: ${item.sapId} | Land: ${item.landId} | Old: ${item.oldLandId} | CC: ${item.weightBridge}</span><br>
                 <span style="color: #28a745; font-weight:bold;">Acres: ${item.acres} | Tons: ${item.tons} T</span>
             </div>
             <span style="background:#e8f5e9; color:#2e7d32; padding:3px 6px; border-radius:4px; font-size:11px; font-weight:bold;">ఈరోజే</span>
@@ -2095,7 +2020,7 @@ function downloadCSVFile(csvContent, fileName) {
 function downloadHarvestCSV() {
     let startDate = document.getElementById("startDate") ? document.getElementById("startDate").value : "";
     let endDate = document.getElementById("endDate") ? document.getElementById("endDate").value : "";
-    let headers = ["S.No", "Cluster No.", "Area Manager", "Land ID", "Owner Name", "No. of Acres Harvesting", "Estimated Tons", "Supplier ID", "Expected CC"];
+    let headers = ["S.No", "Cluster No.", "Area Manager", "Land ID", "Old Land ID", "Owner Name", "No. of Acres Harvesting", "Estimated Tons", "Supplier ID", "Expected CC"];
     let csvRows = [headers.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")];
     let recordCount = 0, serialNo = 1;
 
@@ -2114,6 +2039,7 @@ function downloadHarvestCSV() {
                                 farmer.cluster || land.cluster || '',
                                 "Dr.V.K. Gogireddy",
                                 land.landId || '',
+                                getLandOldId(land) || '',
                                 farmer.name || '',
                                 h.acres || land.area || '',
                                 h.tons || '',
@@ -2156,19 +2082,20 @@ function exportDataToExcel() {
         let fNotes = (farmer.fertilizerHistory || []).map(f => `[${f.date}] ${f.type}: ${f.qty}`).join(" | ");
         let faNotes = (farmer.fieldActivities || []).map(a => {
             let faTag = a.faName ? ` (FA:${a.faName})` : '';
+            let oldTag = a.oldLandId ? ` OldLandID:${a.oldLandId}` : '';
             let pStr = (a.purposes && a.purposes.length) ? ` Purpose:${a.purposes.join('/')}` : '';
             let lStr = (a.totalLand || a.proposedLand) ? ` Total:${a.totalLand || 0}Ac Prop:${a.proposedLand || 0}Ac` : '';
             let grStr = (a.activity === "Grounding Followup") ? ` [ID:${a.ownerId || ''} Ext:${a.extentAcres || ''}Ac Sap:${a.saplingsCount || ''} Purp:${a.groundingPurpose || ''}]` : '';
-            let ygStr = (a.activity === "Young Gardens Management") ? ` [ID:${a.ownerId || ''} Land:${a.landId || ''} Crop:${a.intercrop || ''} Gap:${a.gapFillings || ''} Irr:${a.irrigation || ''} Fert:${a.fertilizer || ''} Basin:${a.basin || ''} Abl:${a.ablation || ''} Obs:${(a.observations || []).join('/')}]` : '';
-            let hvStr = (a.activity === "Harvesting") ? ` [Code:${a.ownerId || ''} Land:${a.landId || ''} Ac:${a.extentAcres || ''} Tons:${a.estTons || ''} Qual:${a.quality || ''} Loose:${a.looseObserved || ''} Coll:${(a.looseTypes || []).join('/')} Next:${a.nextHarvestDate || ''}]` : '';
+            let ygStr = (a.activity === "Young Gardens Management") ? ` [ID:${a.ownerId || ''} Land:${a.landId || ''}${oldTag} Crop:${a.intercrop || ''} Gap:${a.gapFillings || ''} Irr:${a.irrigation || ''} Fert:${a.fertilizer || ''} Basin:${a.basin || ''} Abl:${a.ablation || ''} Obs:${(a.observations || []).join('/')}]` : '';
+            let hvStr = (a.activity === "Harvesting") ? ` [Code:${a.ownerId || ''} Land:${a.landId || ''}${oldTag} Ac:${a.extentAcres || ''} Tons:${a.estTons || ''} Qual:${a.quality || ''} Loose:${a.looseObserved || ''} Coll:${(a.looseTypes || []).join('/')} Next:${a.nextHarvestDate || ''}]` : '';
             let rfStr = (a.activity === "Rejected FFB Feedback") ? ` [SupID:${a.supplierCode || ''} Sup:${a.supplierName || ''} Rej:${a.rejectedCount || ''} Type:${a.discussionType || ''} With:${(a.discussedWith || []).join('/')} Pts:${(a.discussionPoints || []).join('/')} Resp:${a.farmerResponse || ''}]` : '';
             let wbStr = (a.activity === "Weighbrige visit") ? ` [WB:${a.weighBridge || ''} Purp:${(a.wbPurposes || []).join('/')}]` : '';
-            let cmStr = (a.activity === "Yielding Gardens Management") ? ` [Code:${a.ownerId || ''} Land:${a.landId || ''} Ac:${a.extentAcres || ''} CropMgmt:${a.cropMgmt || ''} IrrType:${a.irrigationType || ''} IrrStat:${a.irrigationStatus || ''} FertDate:${a.fertAppDate || ''} Nutr:${a.nutrientApplied || ''} DPD:${a.dpdIdentified || ''} Chem:${a.treatmentChemical || ''} Dose:${a.treatmentDosage || ''} Meth:${a.treatmentMethod || ''} MulchDate:${a.mulchingDate || ''} MulchType:${a.mulchingType || ''} MulchTool:${a.mulchingTool || ''} Herb:${a.herbicideName || ''} HerbDose:${a.herbicideDosage || ''}]` : '';
+            let cmStr = (a.activity === "Yielding Gardens Management") ? ` [Code:${a.ownerId || ''} Land:${a.landId || ''}${oldTag} Ac:${a.extentAcres || ''} CropMgmt:${a.cropMgmt || ''} IrrType:${a.irrigationType || ''} IrrStat:${a.irrigationStatus || ''} FertDate:${a.fertAppDate || ''} Nutr:${a.nutrientApplied || ''} DPD:${a.dpdIdentified || ''} Chem:${a.treatmentChemical || ''} Dose:${a.treatmentDosage || ''} Meth:${a.treatmentMethod || ''} MulchDate:${a.mulchingDate || ''} MulchType:${a.mulchingType || ''} MulchTool:${a.mulchingTool || ''} Herb:${a.herbicideName || ''} HerbDose:${a.herbicideDosage || ''}]` : '';
             let gvStr = (a.activity === "Farmer general visit") ? ` [SupCode:${a.supplierCode || ''} OwnCode:${a.ownerId || ''} Purp:${a.visitPurposeText || ''}]` : '';
             let fdStr = (a.activity === "Farmer services (docs)") ? ` [Code:${a.ownerId || ''} Doc:${a.docCollected || ''}]` : '';
             let dwStr = (a.activity === "VHA/HO/Other dept work") ? ` [Purp:${a.deptPurpose || ''}]` : '';
             let suStr = (a.activity === "Saplings Unloading") ? ` [Var:${(a.saplingVarieties || []).join('/')} Place:${a.unloadPlace || ''} Sap:${a.saplingsUnloaded || ''} Farmers:${a.unloadFarmersCount || ''}]` : '';
-            let scStr = (a.activity === "Samples Collection") ? ` [Land:${a.landId || ''} Own:${a.ownerId || ''} Sample:${a.sampleType || ''}]` : '';
+            let scStr = (a.activity === "Samples Collection") ? ` [Land:${a.landId || ''}${oldTag} Own:${a.ownerId || ''} Sample:${a.sampleType || ''}]` : '';
             let ofStr = (a.activity === "Outgoing FFB Tracking") ? ` [Sup:${a.supplierName || ''} Code:${a.supplierCode || ''} Border:${a.borderCompany || ''} Status:${a.ffbReturnedSupplied || ''}]` : '';
             let svStr = (a.activity === "Garden / Field Survey") ? ` [Survey:${a.surveyType || ''}]` : '';
             let tStr = (a.timeIn || a.timeOut || a.runningKms) ? ` [In:${a.timeIn || ''} Out:${a.timeOut || ''} Kms:${a.runningKms || ''}]` : '';
@@ -2177,6 +2104,7 @@ function exportDataToExcel() {
 
         if (farmer.lands && farmer.lands.length > 0) {
             farmer.lands.forEach(land => {
+                let oldLandVal = getLandOldId(land);
                 if (land.history && land.history.length > 0) {
                     land.history.forEach(h => {
                         exportRows.push({
@@ -2189,6 +2117,7 @@ function exportDataToExcel() {
                             "Phone Number": farmer.phone || '',
                             "Plantation Year": land.plantYear || '',
                             "Land ID": land.landId || '',
+                            "Old Land ID": oldLandVal,
                             "Area Proposed": land.area || '',
                             "Harvest Date": h.date || '',
                             "No. of Acres Harvesting": h.acres || '',
@@ -2210,6 +2139,7 @@ function exportDataToExcel() {
                         "Phone Number": farmer.phone || '',
                         "Plantation Year": land.plantYear || '',
                         "Land ID": land.landId || '',
+                        "Old Land ID": oldLandVal,
                         "Area Proposed": land.area || '',
                         "Harvest Date": '',
                         "No. of Acres Harvesting": '',
@@ -2232,6 +2162,7 @@ function exportDataToExcel() {
                 "Phone Number": farmer.phone || '',
                 "Plantation Year": '',
                 "Land ID": '',
+                "Old Land ID": '',
                 "Area Proposed": '',
                 "Harvest Date": '',
                 "No. of Acres Harvesting": '',
@@ -2288,6 +2219,7 @@ function openFormModal(formType, paramIndex = null) {
                 <input type="text" id="mPhone" placeholder="Phone Number" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="text" id="mPlantYear" placeholder="Plantation Year (e.g. 2020)" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="text" id="mLandId" placeholder="Land ID (Optional)" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
+                <input type="text" id="mOldLandId" placeholder="Old Land ID (Optional)" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="number" id="mLandArea" placeholder="Land Area / Acres (Optional)" step="any" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <button onclick="saveModalFarmer()" style="background:#10b981; color:white; border:none; padding:10px; border-radius:5px; font-weight:bold; cursor:pointer; font-size:14px; margin-top:5px;">Save Farmer</button>
             </div>
@@ -2324,6 +2256,7 @@ function saveModalFarmer() {
     const phone = document.getElementById("mPhone").value.trim();
     const plantYear = document.getElementById("mPlantYear") ? document.getElementById("mPlantYear").value.trim() : "";
     const landId = document.getElementById("mLandId") ? document.getElementById("mLandId").value.trim() : "";
+    const oldLandId = document.getElementById("mOldLandId") ? document.getElementById("mOldLandId").value.trim() : "";
     const area = document.getElementById("mLandArea") ? parseFloat(document.getElementById("mLandArea").value) || 0 : 0;
 
     if (!name && !owner) {
@@ -2357,16 +2290,18 @@ function saveModalFarmer() {
     }
 
     if (landId) {
-        let existingLand = existingFarmer.lands.find(l => String(l.landId).trim().toLowerCase() === landId.toLowerCase());
+        let existingLand = existingFarmer.lands.find(l => String(l.landId || '').trim().toLowerCase() === landId.toLowerCase());
         if (!existingLand) {
             existingFarmer.lands.push({
                 landId: landId,
+                oldLandId: oldLandId,
                 cluster: cluster || existingFarmer.cluster || '',
                 area: area,
                 plantYear: plantYear || 'N/A',
                 history: []
             });
         } else {
+            if (oldLandId && !existingLand.oldLandId) existingLand.oldLandId = oldLandId;
             if (area > 0) existingLand.area = area;
             if (plantYear) existingLand.plantYear = plantYear;
         }
@@ -2438,8 +2373,9 @@ function viewFarmerFullHistory(farmerIndex) {
             if (land.history && land.history.length > 0) {
                 hasHistory = true;
                 let plantYearTag = land.plantYear ? `🌱 [${land.plantYear}] ` : '';
+                let oldLandTag = getLandOldId(land) ? ` | Old Land ID: ${getLandOldId(land)}` : '';
                 htmlContent += `
-                    <div style="font-weight:bold; color:#007bff; margin-top:10px; background:#eef7ff; padding:4px 8px; border-radius:4px;">${plantYearTag}Land ID: ${land.landId} (${land.area} Acres)</div>
+                    <div style="font-weight:bold; color:#007bff; margin-top:10px; background:#eef7ff; padding:4px 8px; border-radius:4px;">${plantYearTag}Land ID: ${land.landId}${oldLandTag} (${land.area} Acres)</div>
                     <table style="width:100%; border-collapse:collapse; font-size:12px; margin-bottom:10px; margin-top:5px;">
                         <thead><tr style="background:#f1f1f1;"><th style="border:1px solid #ddd; padding:4px;">Date</th><th style="border:1px solid #ddd; padding:4px;">Acres</th><th style="border:1px solid #ddd; padding:4px;">Tons</th><th style="border:1px solid #ddd; padding:4px;">CC</th><th style="border:1px solid #ddd; padding:4px;">Actions</th></tr></thead>
                         <tbody>`;
@@ -2565,6 +2501,7 @@ function processImportFile(file) {
                 let sapId = getFieldValue(row, ['SAP ID', 'SAP', 'SAPID']);
                 let supplierId = getFieldValue(row, ['Supplier ID', 'SupplierID']) || sapId;
                 let landId = getFieldValue(row, ['Farmer/Land ID', 'Land ID', 'LandID', 'Plot ID', 'PlotID']);
+                let oldLandId = getFieldValue(row, ['Old Land ID', 'OldLandID', 'Old_Land_ID', 'Old ID']);
                 let area = parseFloat(getFieldValue(row, ['Area Proposed', 'Acres', 'Area', 'No. of Acres Harvesting'])) || 0;
                 let phoneNum = getFieldValue(row, ['Phone Number', 'Phone', 'Mobile', 'Cell']);
                 let plantYear = getFieldValue(row, ['Plantation Year', 'Planting Year', 'Plant Year', 'Year']);
@@ -2626,6 +2563,7 @@ function processImportFile(file) {
                         if (!existingLand) {
                             existingLand = {
                                 landId: landId,
+                                oldLandId: oldLandId,
                                 cluster: clusterNo,
                                 area: area,
                                 plantYear: plantYear || 'N/A',
@@ -2633,6 +2571,7 @@ function processImportFile(file) {
                             };
                             targetFarmer.lands.push(existingLand);
                         } else {
+                            if (oldLandId && !existingLand.oldLandId) existingLand.oldLandId = oldLandId;
                             if (area > 0) existingLand.area = area;
                             if (plantYear) existingLand.plantYear = plantYear;
                         }
@@ -2702,10 +2641,11 @@ function initApp() {
                     let div = document.createElement("div");
                     div.style.cssText = "padding: 8px 10px; font-size: 13px; background: #f8f9fa; border: 1px solid #ddd; border-radius: 6px; margin-bottom: 8px;";
                     let plantYearTag = land.plantYear ? `🌱 [${land.plantYear}] ` : '';
+                    let oldLandTag = getLandOldId(land) ? ` | Old: <span style="color:#0f766e;">${getLandOldId(land)}</span>` : '';
                     div.innerHTML = `
                         <label style="cursor:pointer; font-weight:bold; display:block; margin-bottom: 4px;">
                             <input type="checkbox" name="landCheckbox" value="${lIdx}" class="land-select-cb" style="margin-right: 8px;">
-                            ${plantYearTag}Land ID: <span style="color:#007bff;">${land.landId}</span> (${land.area} Acres)
+                            ${plantYearTag}Land ID: <span style="color:#007bff;">${land.landId}</span>${oldLandTag} (${land.area} Acres)
                         </label>
                         <div id="landInputs_${lIdx}" style="display:none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #ccc;">
                             <div style="display:flex; gap:10px;">
@@ -2843,3 +2783,49 @@ function toggleAddForm() {
 function saveNewFarmerLand() {
     saveModalFarmer();
 }
+
+// =========================================================
+// FA APP -> SHARED APP BRIDGE (NO GOOGLE SHEET)
+// =========================================================
+const SHARED_APP_BRIDGE_KEY = "nbl_shared_fa_to_master_bridge_v1";
+
+function syncToSharedAppBridge() {
+  try {
+    const bundle = {
+      exportedAt: new Date().toISOString(),
+      faName: currentFAName || "",
+      farmers: farmers || []
+    };
+    localStorage.setItem(SHARED_APP_BRIDGE_KEY, JSON.stringify(bundle));
+  } catch (e) {
+    console.error("Bridge sync error:", e);
+  }
+}
+
+function exportSyncBundleJSON() {
+  syncToSharedAppBridge();
+  const payload = {
+    app: "NBL_FA_APP",
+    exportedAt: new Date().toISOString(),
+    faName: currentFAName || "",
+    farmers: farmers || []
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `FA_Sync_${(currentFAName || "Cluster").replace(/\s+/g, "_")}_${getTodayStr()}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+(function hookBridgeIntoSaveData() {
+  if (typeof window.saveData === "function") {
+    const origSaveData = window.saveData;
+    window.saveData = function() {
+      origSaveData();
+      syncToSharedAppBridge();
+    };
+  }
+  setTimeout(syncToSharedAppBridge, 500);
+})();
