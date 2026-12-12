@@ -2829,23 +2829,12 @@ function exportSyncBundleJSON() {
   }
   setTimeout(syncToSharedAppBridge, 500);
 })();
-
-// =========================================================
-// TODAY RECEIVED & MORNING HARVEST LINKING (AUTO-REMOVE ON LINK)
-// =========================================================
 const TODAY_REC_DB_URL = "https://oilpam-tracker-default-rtdb.firebaseio.com";
 const TODAY_REC_LINK_KEY = "nbl_harv_status_colors_v1";
-const TODAY_REC_LINKED_IDS_KEY = "nbl_harv_linked_slips_v1";
-const FA_ASSIGNED_SUPPLIERS_KEY = "nbl_fa_supplier_ids_v1";
 
 let todayReceivedItems = [];
 let harvStatusMap = JSON.parse(localStorage.getItem(TODAY_REC_LINK_KEY)) || {};
-let linkedSlipIds = new Set(JSON.parse(localStorage.getItem(TODAY_REC_LINKED_IDS_KEY)) || []);
 let harvStatusObserverStarted = false;
-
-function normalizeIdStr(val) {
-  return String(val || "").trim().toLowerCase();
-}
 
 function extractSupplierOrCodeId(obj) {
   if (!obj || typeof obj !== "object") return "";
@@ -2891,75 +2880,6 @@ function getFaFarmersList() {
   if (Array.isArray(window.farmers)) return window.farmers;
   if (typeof farmers !== "undefined" && Array.isArray(farmers)) return farmers;
   return [];
-}
-
-function getAllowedFaSupplierIds() {
-  const allowed = new Set();
-
-  try {
-    const savedList = JSON.parse(localStorage.getItem(FA_ASSIGNED_SUPPLIERS_KEY) || "[]");
-    if (Array.isArray(savedList)) {
-      savedList.forEach(id => {
-        const clean = normalizeIdStr(id);
-        if (clean) allowed.add(clean);
-      });
-    }
-  } catch (e) {}
-
-  if (Array.isArray(window.assignedSupplierIds)) {
-    window.assignedSupplierIds.forEach(id => {
-      const clean = normalizeIdStr(id);
-      if (clean) allowed.add(clean);
-    });
-  }
-
-  const farmersArr = getFaFarmersList();
-  farmersArr.forEach(f => {
-    const sup = normalizeIdStr(f.supplierId || f.supplier_id || f.suppId || f.sap);
-    if (sup) allowed.add(sup);
-  });
-
-  return allowed;
-}
-
-function isSlipForCurrentFA(item, allowedSuppliersSet) {
-  const slipSup = normalizeIdStr(item.supplierId);
-  if (!slipSup) return false;
-  if (!allowedSuppliersSet || allowedSuppliersSet.size === 0) return false;
-  return allowedSuppliersSet.has(slipSup);
-}
-
-function isSlipAlreadyLinked(item) {
-  const slipId = normalizeIdStr(item.id);
-  if (slipId && linkedSlipIds.has(slipId)) return true;
-
-  const supId = normalizeIdStr(item.supplierId);
-  const codeId = normalizeIdStr(item.harvestingCode);
-  const stById = slipId ? harvStatusMap[slipId] : null;
-  const stBySup = supId ? harvStatusMap[supId] : null;
-  const stByCode = codeId ? harvStatusMap[codeId] : null;
-
-  return Boolean(
-    (stById && stById.linked === true) ||
-    (stBySup && stBySup.linked === true) ||
-    (stByCode && stByCode.linked === true)
-  );
-}
-
-function saveLinkedSlipState(entryId, supVal, statusObj) {
-  const cleanEntryId = normalizeIdStr(entryId);
-  const cleanSupVal = normalizeIdStr(supVal);
-
-  if (cleanEntryId) {
-    linkedSlipIds.add(cleanEntryId);
-    harvStatusMap[cleanEntryId] = { ...statusObj, linked: true };
-  }
-  if (cleanSupVal) {
-    harvStatusMap[cleanSupVal] = { ...statusObj, linked: true };
-  }
-
-  localStorage.setItem(TODAY_REC_LINKED_IDS_KEY, JSON.stringify(Array.from(linkedSlipIds)));
-  localStorage.setItem(TODAY_REC_LINK_KEY, JSON.stringify(harvStatusMap));
 }
 
 function injectHarvColorStyles() {
@@ -3029,18 +2949,23 @@ function injectHarvColorStyles() {
       font-size: 12.5px;
     }
 
+    /* GREEN - Today Morning Harvest లో ఉంది */
     [data-harv-color="green"],
     .harv-status-green {
       background-color: #dcfce7 !important;
       border-color: #16a34a !important;
       color: #14532d !important;
     }
+
+    /* YELLOW - Yesterday Harvest లో ఉంది */
     [data-harv-color="yellow"],
     .harv-status-yellow {
       background-color: #fef9c3 !important;
       border-color: #eab308 !important;
       color: #713f12 !important;
     }
+
+    /* RED - Today Morning Harvest లో లేదు లేదా అసలు Harvesting ఎంటర్ చేయలేదు */
     [data-harv-color="red"],
     .harv-status-red {
       background-color: #fee2e2 !important;
@@ -3151,28 +3076,22 @@ async function fetchKataTodayReceivedList(showAlert = false) {
   try {
     const slipsRes = await fetch(`${TODAY_REC_DB_URL}/kata_slips.json?t=${Date.now()}`);
     const raw = [];
-    const allowedSuppliers = getAllowedFaSupplierIds();
 
     if (slipsRes.ok) {
       const sObj = await slipsRes.json();
       if (sObj && typeof sObj === "object") {
-        Object.entries(sObj).forEach(([fbKey, s]) => {
-          if (!s || typeof s !== "object") return;
+        Object.values(sObj).forEach(s => {
           const supId = extractSupplierOrCodeId(s);
           const tonsVal = parseFloat(s.tons) || (parseFloat(s.netKg) ? parseFloat(s.netKg) / 1000 : 0);
-          const entryObj = {
-            id: String(s.id || fbKey || `${s.date}_${supId}_${s.slipNo || ""}_${tonsVal}`),
+          raw.push({
+            id: s.id || `${s.date}_${supId}_${s.slipNo || ""}_${tonsVal}`,
             date: fmtStatusDate(s.date),
             supplierId: supId,
             harvestingCode: String(s.harvestingCode || s.harvCode || "").trim(),
             farmerName: String(s.farmerName || "").trim(),
             tons: tonsVal,
             ccName: String(s.ccName || "Kata").trim()
-          };
-
-          if (isSlipForCurrentFA(entryObj, allowedSuppliers) && !isSlipAlreadyLinked(entryObj)) {
-            raw.push(entryObj);
-          }
+          });
         });
       }
     }
@@ -3192,8 +3111,14 @@ async function fetchKataTodayReceivedList(showAlert = false) {
   }
 }
 
+/**
+ * ఎంటర్ చేసిన ID ఆధారంగా Morning Harvest తేదీని తనిఖీ చేసి Green / Yellow / Red నిర్ణయిస్తుంది:
+ * - Today Harvest లో ఉంటే -> "green"
+ * - Yesterday Harvest లో ఉంటే -> "yellow"
+ * - Today లో లేకపోతే / అసలు Harvesting ఎంట్రీనే లేకపోతే -> "red"
+ */
 function evaluateMorningHarvestStatus(targetId) {
-  const cleanId = normalizeIdStr(targetId);
+  const cleanId = String(targetId || "").trim().toLowerCase();
   if (!cleanId) {
     return { color: "red", label: "NO HARVEST (RED)", reason: "ID ఎంటర్ చేయలేదు" };
   }
@@ -3216,12 +3141,12 @@ function evaluateMorningHarvestStatus(targetId) {
   };
 
   farmersArr.forEach(f => {
-    const fSup = normalizeIdStr(extractSupplierOrCodeId(f));
-    const fCode = normalizeIdStr(f.harvestingCode || f.harvCode || f.code);
+    const fSup = extractSupplierOrCodeId(f).toLowerCase();
+    const fCode = String(f.harvestingCode || f.harvCode || f.code || "").trim().toLowerCase();
     const farmerMatches = (fSup && fSup === cleanId) || (fCode && fCode === cleanId);
 
     (f.lands || []).forEach(l => {
-      const lCode = normalizeIdStr(l.harvestingCode || l.harvCode || l.code);
+      const lCode = String(l.harvestingCode || l.harvCode || l.code || "").trim().toLowerCase();
       const landMatches = farmerMatches || (lCode && lCode === cleanId);
 
       if (landMatches && (l.lastHarvestDate || l.harvestDate || l.date)) {
@@ -3230,8 +3155,8 @@ function evaluateMorningHarvestStatus(targetId) {
 
       if (Array.isArray(l.history)) {
         l.history.forEach(h => {
-          const hSup = normalizeIdStr(extractSupplierOrCodeId(h));
-          const hCode = normalizeIdStr(h.harvestingCode || h.harvCode || h.code);
+          const hSup = extractSupplierOrCodeId(h).toLowerCase();
+          const hCode = String(h.harvestingCode || h.harvCode || h.code || "").trim().toLowerCase();
           const histMatches = landMatches || (hSup && hSup === cleanId) || (hCode && hCode === cleanId);
           if (histMatches) {
             inspectEntry(h, l.lastHarvestDate || l.harvestDate || l.date);
@@ -3241,8 +3166,8 @@ function evaluateMorningHarvestStatus(targetId) {
 
       if (Array.isArray(l.harvests)) {
         l.harvests.forEach(hv => {
-          const hvSup = normalizeIdStr(extractSupplierOrCodeId(hv));
-          const hvCode = normalizeIdStr(hv.harvestingCode || hv.harvCode || hv.code);
+          const hvSup = extractSupplierOrCodeId(hv).toLowerCase();
+          const hvCode = String(hv.harvestingCode || hv.harvCode || hv.code || "").trim().toLowerCase();
           if (landMatches || (hvSup && hvSup === cleanId) || (hvCode && hvCode === cleanId)) {
             inspectEntry(hv, l.lastHarvestDate || l.harvestDate || l.date);
           }
@@ -3252,7 +3177,7 @@ function evaluateMorningHarvestStatus(targetId) {
 
     if (Array.isArray(f.harvests)) {
       f.harvests.forEach(hv => {
-        const hvCode = normalizeIdStr(hv.harvestingCode || hv.harvCode || hv.code);
+        const hvCode = String(hv.harvestingCode || hv.harvCode || hv.code || "").trim().toLowerCase();
         if (farmerMatches || (hvCode && hvCode === cleanId)) {
           inspectEntry(hv);
         }
@@ -3297,30 +3222,37 @@ function linkWithMorningSapPrompt(defaultId, entryId, tons, date) {
     defaultId || ""
   );
 
+  // Cancel నొక్కితే లేదా అసలు ఏమీ ఎంటర్ చేయకపోతే RED గా మార్చాలి
   if (entered === null) {
     return;
   }
 
   const cleanEntered = String(entered || "").trim();
-  const result = evaluateMorningHarvestStatus(cleanEntered || defaultId || "");
-  const statusRecord = {
-    id: cleanEntered || defaultId || "",
-    color: result.color,
-    label: result.label,
-    tons,
-    date: date || getLocalIsoDate(0),
-    linked: true,
-    updatedAt: Date.now()
-  };
+  const result = evaluateMorningHarvestStatus(cleanEntered);
+  const keyToStore = (cleanEntered || defaultId || entryId || "").toLowerCase();
 
-  saveLinkedSlipState(entryId, cleanEntered || defaultId || "", statusRecord);
+  if (keyToStore) {
+    harvStatusMap[keyToStore] = {
+      id: cleanEntered || defaultId || "",
+      color: result.color,
+      label: result.label,
+      tons,
+      date: date || getLocalIsoDate(0),
+      updatedAt: Date.now()
+    };
+  }
+  if (entryId) {
+    harvStatusMap[String(entryId).toLowerCase()] = {
+      id: cleanEntered || defaultId || "",
+      color: result.color,
+      label: result.label,
+      tons,
+      date: date || getLocalIsoDate(0),
+      updatedAt: Date.now()
+    };
+  }
 
-  const targetEntryId = normalizeIdStr(entryId);
-  todayReceivedItems = todayReceivedItems.filter(item => {
-    const itemId = normalizeIdStr(item.id);
-    if (targetEntryId && itemId === targetEntryId) return false;
-    return !isSlipAlreadyLinked(item);
-  });
+  localStorage.setItem(TODAY_REC_LINK_KEY, JSON.stringify(harvStatusMap));
 
   if (typeof renderFarmers === "function") renderFarmers();
   if (typeof renderDashboard === "function") renderDashboard();
@@ -3331,7 +3263,7 @@ function linkWithMorningSapPrompt(defaultId, entryId, tons, date) {
   applyHarvestingStatusColorsToDom();
 
   const emoji = result.color === "green" ? "🟢" : result.color === "yellow" ? "🟡" : "🔴";
-  alert(`${emoji} ${result.label}\nID: ${cleanEntered || defaultId || "(ఖాళీ)"}\nవివరణ: ${result.reason}\n\nఈ Slip Today Received నుండి తొలగించబడింది.`);
+  alert(`${emoji} ${result.label}\nID: ${cleanEntered || "(ఖాళీ)"}\nవివరణ: ${result.reason}`);
 }
 
 function renderTodayReceivedList() {
@@ -3339,37 +3271,44 @@ function renderTodayReceivedList() {
   const box = document.getElementById("todayReceivedDrawerBox");
   if (!box) return;
 
-  const visibleItems = todayReceivedItems.filter(item => !isSlipAlreadyLinked(item));
-  todayReceivedItems = visibleItems;
-
-  const badge = document.getElementById("todayRecBadgeCount");
-  if (badge) badge.textContent = String(visibleItems.length);
-
-  if (!visibleItems.length) {
-    box.innerHTML = `<div style="font-size:12.5px; color:#64748b;">Today Received పెండింగ్ ఎంట్రీలు ఏమీ లేవు.</div>`;
+  if (!todayReceivedItems.length) {
+    box.innerHTML = `<div style="font-size:12.5px; color:#64748b;">Today Received ఎంట్రీలు ఏమీ లేవు.</div>`;
     return;
   }
 
   box.innerHTML =
     `<div style="font-weight:700; color:#92400e; font-size:13px; margin-bottom:4px;">Today Received (Morning Harvest Status)</div>` +
-    visibleItems.map((item, i) => {
+    todayReceivedItems.map((item, i) => {
       const supVal = item.supplierId || item.harvestingCode || "";
-      const safeSupVal = String(supVal).replace(/'/g, "\\'");
-      const safeId = String(item.id).replace(/'/g, "\\'");
-      const safeDate = String(item.date).replace(/'/g, "\\'");
+      const stObj = harvStatusMap[String(item.id).toLowerCase()] || harvStatusMap[String(supVal).toLowerCase()];
+      const rowBg = stObj?.color === "green"
+        ? "background:#dcfce7; border-color:#16a34a;"
+        : stObj?.color === "yellow"
+          ? "background:#fef9c3; border-color:#eab308;"
+          : stObj?.color === "red"
+            ? "background:#fee2e2; border-color:#dc2626;"
+            : "";
+
+      const btnBg = stObj?.color === "green"
+        ? "#15803d"
+        : stObj?.color === "yellow"
+          ? "#ca8a04"
+          : stObj?.color === "red"
+            ? "#dc2626"
+            : "#b45309";
 
       return `
-        <div class="today-rec-row">
+        <div class="today-rec-row" style="${rowBg}">
           <div>
             <strong>${i + 1}. ID: ${supVal || "-"}</strong> — ${item.farmerName || "Farmer"}<br>
-            <span style="color:#475569; font-size:11.5px;">${item.date} • ${item.ccName}</span>
+            <span style="color:#475569; font-size:11.5px;">${item.date} • ${item.ccName} ${stObj ? "• " + stObj.label : ""}</span>
           </div>
           <div style="display:flex; align-items:center; gap:8px;">
             <strong style="color:#0f766e;">${item.tons.toFixed(3)} T</strong>
             <button type="button"
-              onclick="linkWithMorningSapPrompt('${safeSupVal}', '${safeId}', ${item.tons}, '${safeDate}')"
-              style="background:#b45309; color:#fff; border:none; border-radius:6px; padding:5px 9px; font-weight:700; cursor:pointer; font-size:12px;">
-              🔗 Link
+              onclick="linkWithMorningSapPrompt('${supVal}', '${item.id}', ${item.tons}, '${item.date}')"
+              style="background:${btnBg}; color:#fff; border:none; border-radius:6px; padding:5px 9px; font-weight:700; cursor:pointer; font-size:12px;">
+              ${stObj ? stObj.label : "🔗 Link"}
             </button>
           </div>
         </div>
