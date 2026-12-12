@@ -2829,55 +2829,538 @@ function exportSyncBundleJSON() {
   }
   setTimeout(syncToSharedAppBridge, 500);
 })();
-// =========================================================
-// AUTOMATIC CLOUD SYNC (FIRST APP -> ADMIN APP)
-// =========================================================
-const FIREBASE_DB_URL = "https://oilpam-tracker-default-rtdb.firebaseio.com";
-const CLOUD_PENDING_QUEUE_KEY = "nbl_cloud_pending_queue_v1";
+const TODAY_REC_DB_URL = "https://oilpam-tracker-default-rtdb.firebaseio.com";
+const TODAY_REC_LINK_KEY = "nbl_harv_status_colors_v1";
 
-async function pushFarmersToCloudAuto() {
-  if (!FIREBASE_DB_URL) return;
-  try {
-    const clusterTag = ((typeof farmers !== "undefined" && farmers[0] && farmers[0].cluster)
-      ? farmers[0].cluster
-      : ((typeof currentFAName !== "undefined" && currentFAName) ? currentFAName : "Cluster_Default"))
-      .replace(/[.#$\[\]\/]/g, "_");
+let todayReceivedItems = [];
+let harvStatusMap = JSON.parse(localStorage.getItem(TODAY_REC_LINK_KEY)) || {};
+let harvStatusObserverStarted = false;
 
-    const payload = {
-      updatedAt: new Date().toISOString(),
-      faName: (typeof currentFAName !== "undefined") ? (currentFAName || "") : "",
-      farmers: (typeof farmers !== "undefined" && Array.isArray(farmers)) ? farmers : []
-    };
+function extractSupplierOrCodeId(obj) {
+  if (!obj || typeof obj !== "object") return "";
+  const vals = [
+    obj.supplierId,
+    obj.suppId,
+    obj.supplier_id,
+    obj.sapId,
+    obj.sap,
+    obj.owner,
+    obj.ownerId
+  ];
+  for (const v of vals) {
+    const s = String(v || "").trim();
+    if (s) return s;
+  }
+  return "";
+}
 
-    const res = await fetch(`${FIREBASE_DB_URL}/clusters/${encodeURIComponent(clusterTag)}.json`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
+function fmtStatusDate(d) {
+  if (!d) return "";
+  const s = String(d).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const p = s.split(/[\/\-]/);
+  if (p.length === 3) {
+    if (p[0].length === 4) return `${p[0]}-${p[1].padStart(2, "0")}-${p[2].padStart(2, "0")}`;
+    const y = p[2].length === 2 ? "20" + p[2] : p[2];
+    return `${y}-${p[1].padStart(2, "0")}-${p[0].padStart(2, "0")}`;
+  }
+  return s;
+}
 
-    if (res.ok) {
-      localStorage.removeItem(CLOUD_PENDING_QUEUE_KEY);
-    } else {
-      localStorage.setItem(CLOUD_PENDING_QUEUE_KEY, "1");
+function getLocalIsoDate(offsetDays = 0) {
+  const dt = new Date();
+  dt.setDate(dt.getDate() + offsetDays);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getFaFarmersList() {
+  if (Array.isArray(window.farmers)) return window.farmers;
+  if (typeof farmers !== "undefined" && Array.isArray(farmers)) return farmers;
+  return [];
+}
+
+function injectHarvColorStyles() {
+  if (!document.head || document.getElementById("harvColorStyleTag")) return;
+  const st = document.createElement("style");
+  st.id = "harvColorStyleTag";
+  st.textContent = `
+    .harv-rec-toolbar {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: flex-end !important;
+      gap: 6px !important;
+      margin: 6px 0 !important;
+      width: 100% !important;
+      visibility: visible !important;
+      opacity: 1 !important;
     }
+    #todayReceivedActionBtn {
+      background: #d97706 !important;
+      color: #ffffff !important;
+      border: none !important;
+      border-radius: 999px !important;
+      padding: 6px 12px !important;
+      font-size: 12px !important;
+      font-weight: 700 !important;
+      cursor: pointer !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 6px !important;
+      white-space: nowrap !important;
+      width: auto !important;
+      max-width: max-content !important;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.12) !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      z-index: 25 !important;
+    }
+    #todayReceivedActionBtn .harv-rec-badge {
+      background: #ffffff !important;
+      color: #b45309 !important;
+      border-radius: 999px !important;
+      padding: 1px 6px !important;
+      font-size: 11px !important;
+      font-weight: 800 !important;
+    }
+    #todayReceivedDrawerBox {
+      background: #fffbeb;
+      border: 1px solid #f59e0b;
+      border-left: 4px solid #b45309;
+      border-radius: 10px;
+      padding: 10px;
+      margin: 6px 0 10px;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    .today-rec-row {
+      background: #ffffff;
+      border: 1px solid #fde68a;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-top: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 12.5px;
+    }
+
+    /* GREEN - Today Morning Harvest లో ఉంది */
+    [data-harv-color="green"],
+    .harv-status-green {
+      background-color: #dcfce7 !important;
+      border-color: #16a34a !important;
+      color: #14532d !important;
+    }
+
+    /* YELLOW - Yesterday Harvest లో ఉంది */
+    [data-harv-color="yellow"],
+    .harv-status-yellow {
+      background-color: #fef9c3 !important;
+      border-color: #eab308 !important;
+      color: #713f12 !important;
+    }
+
+    /* RED - Today Morning Harvest లో లేదు లేదా అసలు Harvesting ఎంటర్ చేయలేదు */
+    [data-harv-color="red"],
+    .harv-status-red {
+      background-color: #fee2e2 !important;
+      border-color: #dc2626 !important;
+      color: #7f1d1d !important;
+    }
+
+    .harv-status-pill {
+      color: #ffffff;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin-left: 6px;
+      display: inline-block;
+    }
+    .harv-pill-green { background: #15803d; }
+    .harv-pill-yellow { background: #ca8a04; }
+    .harv-pill-red { background: #dc2626; }
+  `;
+  document.head.appendChild(st);
+}
+
+function locateExcelExportBtn() {
+  const all = Array.from(document.querySelectorAll("button, a, div"));
+  return all.find(el => {
+    if (
+      el.id === "todayReceivedActionBtn" ||
+      el.id === "todayReceivedDrawerBox" ||
+      el.closest("#todayReceivedDrawerBox") ||
+      el.closest(".harv-rec-toolbar")
+    ) return false;
+    const t = (el.textContent || "").trim();
+    return t.includes("బ్యాకప్ డౌన్‌లోడ్") || t.toLowerCase().includes("excel export");
+  });
+}
+
+function mountTodayReceivedCompactBtn() {
+  if (!document.body) return;
+  injectHarvColorStyles();
+
+  let btn = document.getElementById("todayReceivedActionBtn");
+  let box = document.getElementById("todayReceivedDrawerBox");
+  let bar = document.querySelector(".harv-rec-toolbar");
+
+  if (!btn) {
+    btn = document.createElement("button");
+    btn.id = "todayReceivedActionBtn";
+    btn.type = "button";
+    btn.innerHTML = `<span>📥 Today Received</span><span id="todayRecBadgeCount" class="harv-rec-badge">${todayReceivedItems.length}</span>`;
+    btn.onclick = () => {
+      const targetBox = document.getElementById("todayReceivedDrawerBox");
+      if (!targetBox) return;
+      const willOpen = targetBox.style.display !== "block";
+      targetBox.style.display = willOpen ? "block" : "none";
+      if (willOpen) fetchKataTodayReceivedList(false);
+    };
+  }
+
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "todayReceivedDrawerBox";
+    box.style.display = "none";
+  }
+
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.className = "harv-rec-toolbar";
+  }
+
+  if (!bar.contains(btn)) {
+    bar.appendChild(btn);
+  }
+
+  const excelBtn = locateExcelExportBtn();
+  if (excelBtn && excelBtn.parentNode) {
+    if (bar.parentNode !== excelBtn.parentNode || bar.nextSibling !== excelBtn) {
+      excelBtn.parentNode.insertBefore(bar, excelBtn);
+    }
+    if (box.parentNode !== excelBtn.parentNode || box.previousSibling !== bar) {
+      excelBtn.parentNode.insertBefore(box, bar.nextSibling);
+    }
+  } else {
+    if (!bar.parentNode) document.body.prepend(bar);
+    if (!box.parentNode) bar.insertAdjacentElement("afterend", box);
+  }
+
+  const badge = document.getElementById("todayRecBadgeCount");
+  if (badge) badge.textContent = String(todayReceivedItems.length);
+}
+
+function watchDomForTodayReceivedIcon() {
+  if (harvStatusObserverStarted || !document.body || typeof MutationObserver === "undefined") return;
+  harvStatusObserverStarted = true;
+
+  const observer = new MutationObserver(() => {
+    if (!document.getElementById("todayReceivedActionBtn")) {
+      mountTodayReceivedCompactBtn();
+      renderTodayReceivedList();
+    }
+  });
+
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+
+async function fetchKataTodayReceivedList(showAlert = false) {
+  mountTodayReceivedCompactBtn();
+  try {
+    const slipsRes = await fetch(`${TODAY_REC_DB_URL}/kata_slips.json?t=${Date.now()}`);
+    const raw = [];
+
+    if (slipsRes.ok) {
+      const sObj = await slipsRes.json();
+      if (sObj && typeof sObj === "object") {
+        Object.values(sObj).forEach(s => {
+          const supId = extractSupplierOrCodeId(s);
+          const tonsVal = parseFloat(s.tons) || (parseFloat(s.netKg) ? parseFloat(s.netKg) / 1000 : 0);
+          raw.push({
+            id: s.id || `${s.date}_${supId}_${s.slipNo || ""}_${tonsVal}`,
+            date: fmtStatusDate(s.date),
+            supplierId: supId,
+            harvestingCode: String(s.harvestingCode || s.harvCode || "").trim(),
+            farmerName: String(s.farmerName || "").trim(),
+            tons: tonsVal,
+            ccName: String(s.ccName || "Kata").trim()
+          });
+        });
+      }
+    }
+
+    const today = getLocalIsoDate(0);
+    const validEntries = raw.filter(x => x.tons > 0).reverse();
+    const todayList = validEntries.filter(x => x.date === today);
+    todayReceivedItems = todayList.length ? todayList : validEntries.slice(0, 20);
+
+    mountTodayReceivedCompactBtn();
+    renderTodayReceivedList();
+    applyHarvestingStatusColorsToDom();
+
+    if (showAlert) alert(`Today Received లో ${todayReceivedItems.length} ఎంట్రీలు ఉన్నాయి.`);
   } catch (err) {
-    localStorage.setItem(CLOUD_PENDING_QUEUE_KEY, "1");
+    console.error("Fetch today received error:", err);
   }
 }
 
-window.addEventListener("online", () => {
-  if (localStorage.getItem(CLOUD_PENDING_QUEUE_KEY)) {
-    pushFarmersToCloudAuto();
+/**
+ * ఎంటర్ చేసిన ID ఆధారంగా Morning Harvest తేదీని తనిఖీ చేసి Green / Yellow / Red నిర్ణయిస్తుంది:
+ * - Today Harvest లో ఉంటే -> "green"
+ * - Yesterday Harvest లో ఉంటే -> "yellow"
+ * - Today లో లేకపోతే / అసలు Harvesting ఎంట్రీనే లేకపోతే -> "red"
+ */
+function evaluateMorningHarvestStatus(targetId) {
+  const cleanId = String(targetId || "").trim().toLowerCase();
+  if (!cleanId) {
+    return { color: "red", label: "NO HARVEST (RED)", reason: "ID ఎంటర్ చేయలేదు" };
   }
-});
 
-(function attachAutoCloudSync() {
-  if (typeof window.saveData === "function") {
-    const prevSave = window.saveData;
-    window.saveData = function() {
-      prevSave();
-      pushFarmersToCloudAuto();
+  const todayStr = getLocalIsoDate(0);
+  const yesterdayStr = getLocalIsoDate(-1);
+  const farmersArr = getFaFarmersList();
+
+  let hasAnyHarvestEntry = false;
+  let hasTodayHarvest = false;
+  let hasYesterdayHarvest = false;
+
+  const inspectEntry = (entryObj, fallbackDate = "") => {
+    if (!entryObj || typeof entryObj !== "object") return;
+    const dStr = fmtStatusDate(entryObj.date || entryObj.harvestDate || entryObj.createdDate || fallbackDate);
+    if (!dStr) return;
+    hasAnyHarvestEntry = true;
+    if (dStr === todayStr) hasTodayHarvest = true;
+    if (dStr === yesterdayStr) hasYesterdayHarvest = true;
+  };
+
+  farmersArr.forEach(f => {
+    const fSup = extractSupplierOrCodeId(f).toLowerCase();
+    const fCode = String(f.harvestingCode || f.harvCode || f.code || "").trim().toLowerCase();
+    const farmerMatches = (fSup && fSup === cleanId) || (fCode && fCode === cleanId);
+
+    (f.lands || []).forEach(l => {
+      const lCode = String(l.harvestingCode || l.harvCode || l.code || "").trim().toLowerCase();
+      const landMatches = farmerMatches || (lCode && lCode === cleanId);
+
+      if (landMatches && (l.lastHarvestDate || l.harvestDate || l.date)) {
+        inspectEntry({ date: l.lastHarvestDate || l.harvestDate || l.date });
+      }
+
+      if (Array.isArray(l.history)) {
+        l.history.forEach(h => {
+          const hSup = extractSupplierOrCodeId(h).toLowerCase();
+          const hCode = String(h.harvestingCode || h.harvCode || h.code || "").trim().toLowerCase();
+          const histMatches = landMatches || (hSup && hSup === cleanId) || (hCode && hCode === cleanId);
+          if (histMatches) {
+            inspectEntry(h, l.lastHarvestDate || l.harvestDate || l.date);
+          }
+        });
+      }
+
+      if (Array.isArray(l.harvests)) {
+        l.harvests.forEach(hv => {
+          const hvSup = extractSupplierOrCodeId(hv).toLowerCase();
+          const hvCode = String(hv.harvestingCode || hv.harvCode || hv.code || "").trim().toLowerCase();
+          if (landMatches || (hvSup && hvSup === cleanId) || (hvCode && hvCode === cleanId)) {
+            inspectEntry(hv, l.lastHarvestDate || l.harvestDate || l.date);
+          }
+        });
+      }
+    });
+
+    if (Array.isArray(f.harvests)) {
+      f.harvests.forEach(hv => {
+        const hvCode = String(hv.harvestingCode || hv.harvCode || hv.code || "").trim().toLowerCase();
+        if (farmerMatches || (hvCode && hvCode === cleanId)) {
+          inspectEntry(hv);
+        }
+      });
+    }
+  });
+
+  if (hasTodayHarvest) {
+    return {
+      color: "green",
+      label: "MRG HARVEST GREEN",
+      reason: "ఈరోజు ఉదయం (Today Morning) Harvest లో ఉంది"
     };
   }
-  setTimeout(pushFarmersToCloudAuto, 1500);
-})();
+
+  if (hasYesterdayHarvest) {
+    return {
+      color: "yellow",
+      label: "YESTERDAY YELLOW",
+      reason: "నిన్న (Yesterday) Harvest లో ఉంది (ఈరోజు ఉదయం లేదు)"
+    };
+  }
+
+  if (!hasAnyHarvestEntry) {
+    return {
+      color: "red",
+      label: "NO HARVEST RED",
+      reason: "అసలు Harvesting ఎంట్రీ చేయలేదు"
+    };
+  }
+
+  return {
+    color: "red",
+    label: "NOT IN MRG RED",
+    reason: "ఈరోజు ఉదయం Harvest లో లేదు"
+  };
+}
+
+function linkWithMorningSapPrompt(defaultId, entryId, tons, date) {
+  const entered = window.prompt(
+    "ఉదయం కొట్టిన Harvest ఉన్న Supplier ID (SAP ID) ఎంటర్ చేయండి:",
+    defaultId || ""
+  );
+
+  // Cancel నొక్కితే లేదా అసలు ఏమీ ఎంటర్ చేయకపోతే RED గా మార్చాలి
+  if (entered === null) {
+    return;
+  }
+
+  const cleanEntered = String(entered || "").trim();
+  const result = evaluateMorningHarvestStatus(cleanEntered);
+  const keyToStore = (cleanEntered || defaultId || entryId || "").toLowerCase();
+
+  if (keyToStore) {
+    harvStatusMap[keyToStore] = {
+      id: cleanEntered || defaultId || "",
+      color: result.color,
+      label: result.label,
+      tons,
+      date: date || getLocalIsoDate(0),
+      updatedAt: Date.now()
+    };
+  }
+  if (entryId) {
+    harvStatusMap[String(entryId).toLowerCase()] = {
+      id: cleanEntered || defaultId || "",
+      color: result.color,
+      label: result.label,
+      tons,
+      date: date || getLocalIsoDate(0),
+      updatedAt: Date.now()
+    };
+  }
+
+  localStorage.setItem(TODAY_REC_LINK_KEY, JSON.stringify(harvStatusMap));
+
+  if (typeof renderFarmers === "function") renderFarmers();
+  if (typeof renderDashboard === "function") renderDashboard();
+  if (typeof renderHistory === "function") renderHistory();
+
+  mountTodayReceivedCompactBtn();
+  renderTodayReceivedList();
+  applyHarvestingStatusColorsToDom();
+
+  const emoji = result.color === "green" ? "🟢" : result.color === "yellow" ? "🟡" : "🔴";
+  alert(`${emoji} ${result.label}\nID: ${cleanEntered || "(ఖాళీ)"}\nవివరణ: ${result.reason}`);
+}
+
+function renderTodayReceivedList() {
+  mountTodayReceivedCompactBtn();
+  const box = document.getElementById("todayReceivedDrawerBox");
+  if (!box) return;
+
+  if (!todayReceivedItems.length) {
+    box.innerHTML = `<div style="font-size:12.5px; color:#64748b;">Today Received ఎంట్రీలు ఏమీ లేవు.</div>`;
+    return;
+  }
+
+  box.innerHTML =
+    `<div style="font-weight:700; color:#92400e; font-size:13px; margin-bottom:4px;">Today Received (Morning Harvest Status)</div>` +
+    todayReceivedItems.map((item, i) => {
+      const supVal = item.supplierId || item.harvestingCode || "";
+      const stObj = harvStatusMap[String(item.id).toLowerCase()] || harvStatusMap[String(supVal).toLowerCase()];
+      const rowBg = stObj?.color === "green"
+        ? "background:#dcfce7; border-color:#16a34a;"
+        : stObj?.color === "yellow"
+          ? "background:#fef9c3; border-color:#eab308;"
+          : stObj?.color === "red"
+            ? "background:#fee2e2; border-color:#dc2626;"
+            : "";
+
+      const btnBg = stObj?.color === "green"
+        ? "#15803d"
+        : stObj?.color === "yellow"
+          ? "#ca8a04"
+          : stObj?.color === "red"
+            ? "#dc2626"
+            : "#b45309";
+
+      return `
+        <div class="today-rec-row" style="${rowBg}">
+          <div>
+            <strong>${i + 1}. ID: ${supVal || "-"}</strong> — ${item.farmerName || "Farmer"}<br>
+            <span style="color:#475569; font-size:11.5px;">${item.date} • ${item.ccName} ${stObj ? "• " + stObj.label : ""}</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <strong style="color:#0f766e;">${item.tons.toFixed(3)} T</strong>
+            <button type="button"
+              onclick="linkWithMorningSapPrompt('${supVal}', '${item.id}', ${item.tons}, '${item.date}')"
+              style="background:${btnBg}; color:#fff; border:none; border-radius:6px; padding:5px 9px; font-weight:700; cursor:pointer; font-size:12px;">
+              ${stObj ? stObj.label : "🔗 Link"}
+            </button>
+          </div>
+        </div>
+      `;
+    }).join("");
+}
+
+function applyHarvestingStatusColorsToDom() {
+  injectHarvColorStyles();
+  const entries = Object.values(harvStatusMap).filter(v => v && typeof v === "object" && v.color);
+  if (!entries.length) return;
+
+  const nodes = document.querySelectorAll("tr, .card, .farmer-card, .land-card, .history-item, .entry-row, li");
+  nodes.forEach(el => {
+    if (el.id === "todayReceivedDrawerBox" || el.closest("#todayReceivedDrawerBox")) return;
+    const text = (el.textContent || "").toLowerCase();
+
+    const matched = entries.find(e => e.id && text.includes(String(e.id).toLowerCase()));
+    if (!matched) return;
+
+    el.setAttribute("data-harv-color", matched.color);
+    el.classList.remove("harv-status-green", "harv-status-yellow", "harv-status-red");
+    el.classList.add(`harv-status-${matched.color}`);
+
+    let pill = el.querySelector(".harv-status-pill");
+    if (!pill) {
+      pill = document.createElement("span");
+      pill.className = "harv-status-pill";
+      el.appendChild(pill);
+    }
+    pill.classList.remove("harv-pill-green", "harv-pill-yellow", "harv-pill-red");
+    pill.classList.add(`harv-pill-${matched.color}`);
+    pill.textContent = matched.label || matched.color.toUpperCase();
+  });
+}
+
+function initHarvStatusWatcher() {
+  mountTodayReceivedCompactBtn();
+  watchDomForTodayReceivedIcon();
+  fetchKataTodayReceivedList(false);
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => setTimeout(initHarvStatusWatcher, 400));
+} else {
+  setTimeout(initHarvStatusWatcher, 400);
+}
+
+window.addEventListener("load", () => {
+  setTimeout(initHarvStatusWatcher, 1000);
+  setInterval(() => {
+    mountTodayReceivedCompactBtn();
+    fetchKataTodayReceivedList(false);
+  }, 20000);
+});
