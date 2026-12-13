@@ -2831,7 +2831,7 @@ function exportSyncBundleJSON() {
 })();
 
 // =========================================================
-// TODAY RECEIVED (FA-WISE FILTER + ONLY GREEN REMOVES)
+// TODAY RECEIVED (CLUSTER-BASED FILTER + TODAY-ONLY + SUPPLIER NAME)
 // =========================================================
 (function () {
   if (window.__NBL_KATA_SAFE_PATCH_LOADED__) return;
@@ -2845,7 +2845,11 @@ function exportSyncBundleJSON() {
   let statusMap = {};
   let linkedIds = new Set();
   let observerStarted = false;
-  let lookupCache = { byId: new Map(), byCluster: new Map(), loadedAt: 0 };
+  let lookupCache = {
+    byId: new Map(),
+    myClusters: new Set(),
+    loadedAt: 0
+  };
 
   try {
     statusMap = JSON.parse(localStorage.getItem(LINK_KEY) || "{}");
@@ -2869,6 +2873,21 @@ function exportSyncBundleJSON() {
     return String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
   }
 
+  function extractClusterCode(v) {
+    const s = String(v || "").trim().toLowerCase();
+    const m = s.match(/\b(c?\d{2,5})\b/i);
+    if (m) return m[1].replace(/^c/, "");
+    return normText(s);
+  }
+
+  function addClusterKeys(set, clusterVal) {
+    if (!clusterVal) return;
+    const full = normText(clusterVal);
+    const code = extractClusterCode(clusterVal);
+    if (full) set.add(full);
+    if (code) set.add(code);
+  }
+
   function pickId(obj) {
     if (!obj || typeof obj !== "object") return "";
     const keys = [
@@ -2882,9 +2901,12 @@ function exportSyncBundleJSON() {
     return "";
   }
 
-  function pickFa(obj) {
+  function pickSupplierName(obj) {
     if (!obj || typeof obj !== "object") return "";
-    const keys = ["faName", "fieldAssistant", "fa", "assignedFa", "fa_name", "faUser"];
+    const keys = [
+      "supplierName", "supplier_name", "suppName", "supplier",
+      "farmerName", "ownerName", "name"
+    ];
     for (const k of keys) {
       const s = String(obj[k] || "").trim();
       if (s) return s;
@@ -2928,25 +2950,6 @@ function exportSyncBundleJSON() {
     return [];
   }
 
-  function getActiveFaSafe() {
-    const el = document.getElementById("faStaffName");
-    const list = [
-      el && el.value,
-      typeof currentFAName !== "undefined" ? currentFAName : "",
-      window.currentFAName,
-      window.currentFaName,
-      localStorage.getItem("nbl_current_fa_name"),
-      localStorage.getItem("nbl_fa_name"),
-      localStorage.getItem("active_fa_name"),
-      localStorage.getItem("faName")
-    ];
-    for (const v of list) {
-      const clean = String(v || "").trim();
-      if (clean && clean.toLowerCase() !== "all") return clean;
-    }
-    return "";
-  }
-
   async function refreshLookup(force) {
     const now = Date.now();
     if (!force && lookupCache.loadedAt && now - lookupCache.loadedAt < 30000) {
@@ -2954,17 +2957,21 @@ function exportSyncBundleJSON() {
     }
 
     const byId = new Map();
-    const byCluster = new Map();
-    const fallbackFa = getActiveFaSafe();
+    const myClusters = new Set();
 
-    const indexFarmer = (f, cFallback, faFallback) => {
+    const indexLocalFarmer = (f) => {
       if (!f || typeof f !== "object") return;
-      const cluster = String(f.cluster || f.clusterName || cFallback || "").trim();
-      const actFa = Array.isArray(f.fieldActivities) && f.fieldActivities.length
-        ? pickFa(f.fieldActivities[0])
-        : "";
-      const fa = pickFa(f) || actFa || String(faFallback || "").trim();
-      const name = String(f.name || f.farmerName || "").trim();
+      const fCluster = String(f.cluster || f.clusterName || "").trim();
+      const supName = pickSupplierName(f);
+
+      addClusterKeys(myClusters, fCluster);
+      if (Array.isArray(f.clusters)) {
+        f.clusters.forEach(c => addClusterKeys(myClusters, c));
+      }
+      (Array.isArray(f.lands) ? f.lands : []).forEach(l => {
+        const lCluster = (l && (l.cluster || l.clusterName)) || fCluster;
+        addClusterKeys(myClusters, lCluster);
+      });
 
       const ids = [
         pickId(f), f.id, f.supplierId, f.suppId, f.sap, f.sapId,
@@ -2976,21 +2983,37 @@ function exportSyncBundleJSON() {
         if (!nid) return;
         const prev = byId.get(nid) || {};
         byId.set(nid, {
-          faName: fa || prev.faName || "",
-          cluster: cluster || prev.cluster || "",
-          farmerName: name || prev.farmerName || ""
+          cluster: fCluster || prev.cluster || "",
+          supplierName: supName || prev.supplierName || "",
+          isLocal: true
         });
       });
-
-      const nc = normText(cluster);
-      if (nc && fa && !byCluster.has(nc)) byCluster.set(nc, fa);
     };
 
-    getFarmersSafe().forEach(f => indexFarmer(f, f.cluster || "", fallbackFa));
+    getFarmersSafe().forEach(f => indexLocalFarmer(f));
 
     try {
       const cached = JSON.parse(localStorage.getItem("kata_synced_farmers_v6") || "[]");
-      if (Array.isArray(cached)) cached.forEach(f => indexFarmer(f, "", ""));
+      if (Array.isArray(cached)) {
+        cached.forEach(f => {
+          const supName = pickSupplierName(f);
+          const fCluster = String(f.cluster || f.clusterName || "").trim();
+          const ids = [
+            pickId(f), f.id, f.supplierId, f.suppId, f.sap, f.sapId,
+            f.owner, f.ownerId, f.code, f.harvestingCode, f.harvCode
+          ];
+          ids.forEach(raw => {
+            const nid = normId(raw);
+            if (!nid) return;
+            const prev = byId.get(nid) || {};
+            byId.set(nid, {
+              cluster: prev.cluster || fCluster || "",
+              supplierName: prev.supplierName || supName || "",
+              isLocal: Boolean(prev.isLocal)
+            });
+          });
+        });
+      }
     } catch (_) {}
 
     try {
@@ -2999,20 +3022,39 @@ function exportSyncBundleJSON() {
         fetch(`${DB_URL}/farmers.json?t=${now}`).catch(() => null)
       ]);
 
+      const indexRemoteFarmer = (f, cFallback) => {
+        if (!f || typeof f !== "object") return;
+        const cluster = String(f.cluster || f.clusterName || cFallback || "").trim();
+        const supName = pickSupplierName(f);
+        const ids = [
+          pickId(f), f.id, f.supplierId, f.suppId, f.sap, f.sapId,
+          f.owner, f.ownerId, f.code, f.harvestingCode, f.harvCode
+        ];
+        ids.forEach(raw => {
+          const nid = normId(raw);
+          if (!nid) return;
+          const prev = byId.get(nid) || {};
+          byId.set(nid, {
+            cluster: prev.cluster || cluster || "",
+            supplierName: prev.supplierName || supName || "",
+            isLocal: Boolean(prev.isLocal)
+          });
+        });
+      };
+
       if (cRes && cRes.ok) {
         const cData = await cRes.json();
         if (cData && typeof cData === "object") {
           Object.entries(cData).forEach(([k, bundle]) => {
             if (!bundle || typeof bundle !== "object") return;
             const cName = String(bundle.cluster || bundle.clusterName || k || "").trim();
-            const cFa = pickFa(bundle);
             const arr = Array.isArray(bundle.farmers)
               ? bundle.farmers
               : bundle.farmers && typeof bundle.farmers === "object"
                 ? Object.values(bundle.farmers)
                 : [];
-            if (arr.length) arr.forEach(f => indexFarmer(f, cName, cFa));
-            else indexFarmer(bundle, cName, cFa);
+            if (arr.length) arr.forEach(f => indexRemoteFarmer(f, cName));
+            else indexRemoteFarmer(bundle, cName);
           });
         }
       }
@@ -3024,36 +3066,45 @@ function exportSyncBundleJSON() {
           : fData && typeof fData === "object"
             ? Object.values(fData)
             : [];
-        arr.forEach(f => indexFarmer(f, "", ""));
+        arr.forEach(f => indexRemoteFarmer(f, ""));
       }
     } catch (_) {}
 
-    lookupCache = { byId, byCluster, loadedAt: now };
+    lookupCache = { byId, myClusters, loadedAt: now };
     return lookupCache;
   }
 
   function resolveMeta(entry) {
     const nid = normId(entry.supplierId || entry.harvestingCode);
-    const nc = normText(entry.cluster);
     const idInfo = nid ? lookupCache.byId.get(nid) : null;
-    const cFa = nc ? lookupCache.byCluster.get(nc) : "";
+
+    const clusterRaw = String(entry.cluster || idInfo?.cluster || "").trim();
+    const rawSupName = String(entry.supplierName || idInfo?.supplierName || "").trim();
+    const cleanSupName = rawSupName.replace(/\s*\([^)]*\)\s*$/, "").trim() || rawSupName;
 
     return {
-      faName: String(idInfo?.faName || cFa || entry.faName || "").trim(),
-      cluster: String(entry.cluster || idInfo?.cluster || "").trim(),
-      farmerName: String(entry.farmerName || idInfo?.farmerName || "Farmer").trim(),
-      matchedLocal: Boolean(idInfo)
+      cluster: clusterRaw,
+      supplierName: cleanSupName || "Supplier",
+      isLocalSupplier: Boolean(idInfo && idInfo.isLocal)
     };
   }
 
-  function belongsToFa(entry) {
-    const activeFa = getActiveFaSafe();
-    if (!activeFa) return true;
+  function belongsToCluster(entry) {
     const meta = resolveMeta(entry);
-    if (meta.faName && normText(meta.faName) === normText(activeFa)) return true;
-    const localList = getFarmersSafe();
-    if (!localList.length) return true;
-    return meta.matchedLocal;
+    const entryFull = normText(meta.cluster);
+    const entryCode = extractClusterCode(meta.cluster);
+
+    if (entryFull || entryCode) {
+      if (!lookupCache.myClusters || lookupCache.myClusters.size === 0) {
+        return false;
+      }
+      return (
+        (entryFull && lookupCache.myClusters.has(entryFull)) ||
+        (entryCode && lookupCache.myClusters.has(entryCode))
+      );
+    }
+
+    return meta.isLocalSupplier;
   }
 
   function isGreenLinked(item) {
@@ -3279,20 +3330,22 @@ function exportSyncBundleJSON() {
     const box = document.getElementById("todayReceivedDrawerBox");
     if (!box) return;
 
-    itemsList = itemsList.filter(it => !isGreenLinked(it) && belongsToFa(it));
+    const todayStr = isoDateOffset(0);
+    itemsList = itemsList.filter(it => it.date === todayStr && !isGreenLinked(it) && belongsToCluster(it));
+
     const badge = document.getElementById("todayRecBadgeCount");
     if (badge) badge.textContent = String(itemsList.length);
 
-    const activeFa = getActiveFaSafe();
-    const faTag = activeFa ? ` (FA: ${activeFa})` : "";
+    const clusterList = Array.from(lookupCache.myClusters || []);
+    const cTag = clusterList.length ? ` (Clusters: ${clusterList.slice(0, 4).join(", ")})` : "";
 
     if (!itemsList.length) {
-      box.innerHTML = `<div style="font-size:12.5px; color:#64748b;">Today Received పెండింగ్ ఎంట్రీలు ఏమీ లేవు${faTag}.</div>`;
+      box.innerHTML = `<div style="font-size:12.5px; color:#64748b;">ఈరోజు (${todayStr}) పెండింగ్ Kata ఎంట్రీలు ఏమీ లేవు${cTag}.</div>`;
       return;
     }
 
     box.innerHTML =
-      `<div style="font-weight:700; color:#92400e; font-size:13px; margin-bottom:4px;">Today Received${faTag} — Only GREEN removes</div>` +
+      `<div style="font-weight:700; color:#92400e; font-size:13px; margin-bottom:4px;">Today Received (${todayStr})${cTag} — Only GREEN removes</div>` +
       itemsList.map((item, idx) => {
         const supVal = item.supplierId || item.harvestingCode || "";
         const safeSup = String(supVal).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
@@ -3314,8 +3367,8 @@ function exportSyncBundleJSON() {
         return `
           <div class="today-rec-row" style="${rowStyle}">
             <div>
-              <strong>${idx + 1}. ID: ${supVal || "-"}</strong> — ${item.farmerName || "Farmer"}<br>
-              <span style="color:#475569; font-size:11.5px;">${item.date} • ${item.cluster ? item.cluster + " • " : ""}${item.ccName}${item.faName ? " • FA: " + item.faName : ""} ${st && st.color !== "green" ? "• " + st.label : ""}</span>
+              <strong>${idx + 1}. Supplier ID: ${supVal || "-"} — ${item.supplierName || "Supplier"}</strong><br>
+              <span style="color:#475569; font-size:11.5px;">${item.date} • ${item.cluster ? "Cluster: " + item.cluster + " • " : ""}${item.ccName}${st && st.color !== "green" ? " • " + st.label : ""}</span>
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
               <strong style="color:#0f766e;">${Number(item.tons || 0).toFixed(3)} T</strong>
@@ -3332,7 +3385,10 @@ function exportSyncBundleJSON() {
 
   function applyColors() {
     injectStyles();
-    const entries = Object.values(statusMap).filter(v => v && typeof v === "object" && v.color);
+    const todayStr = isoDateOffset(0);
+    const entries = Object.values(statusMap).filter(
+      v => v && typeof v === "object" && v.color && (!v.date || fmtDateSafe(v.date) === todayStr)
+    );
     if (!entries.length) return;
 
     document.querySelectorAll("tr, .card, .farmer-card, .land-card, .history-item, .entry-row, li").forEach(el => {
@@ -3379,23 +3435,22 @@ function exportSyncBundleJSON() {
             (parseFloat(s.netKg) ? parseFloat(s.netKg) / 1000 : 0) ||
             (parseFloat(s.weight) ? parseFloat(s.weight) : 0);
 
-          const key = String(s.id || fbKey || `${s.date}_${supId}_${s.slipNo || ""}_${tons}`);
+          const entryDate = fmtDateSafe(s.date || s.entryDate || s.createdAt || s.timestamp);
+          const key = String(s.id || fbKey || `${entryDate}_${supId}_${s.slipNo || ""}_${tons}`);
           const entry = {
             id: key,
-            date: fmtDateSafe(s.date || s.entryDate || s.createdAt || s.timestamp),
+            date: entryDate,
             supplierId: supId,
             harvestingCode: String(s.harvestingCode || s.harvCode || "").trim(),
-            farmerName: String(s.farmerName || s.name || "").trim(),
-            cluster: String(s.cluster || s.clusterName || "").trim(),
-            faName: pickFa(s),
+            supplierName: pickSupplierName(s),
+            cluster: String(s.cluster || s.clusterName || s.village || "").trim(),
             tons: tons,
             ccName: String(s.ccName || s.weighBridge || "Kata").trim()
           };
 
           const meta = resolveMeta(entry);
-          entry.farmerName = meta.farmerName;
+          entry.supplierName = meta.supplierName;
           entry.cluster = meta.cluster;
-          entry.faName = meta.faName;
 
           if (!map.has(key)) map.set(key, entry);
         });
@@ -3404,20 +3459,18 @@ function exportSyncBundleJSON() {
       await Promise.all([ingest(r1), ingest(r2)]);
 
       const today = isoDateOffset(0);
-      const nonZero = Array.from(map.values()).filter(x => x.tons > 0);
-      const todayOnly = nonZero.filter(x => x.date === today);
-      const pool = todayOnly.length > 0 ? todayOnly : nonZero;
-
-      itemsList = pool
+      itemsList = Array.from(map.values())
+        .filter(x => x.tons > 0)
+        .filter(x => x.date === today)
         .filter(x => !isGreenLinked(x))
-        .filter(x => belongsToFa(x))
+        .filter(x => belongsToCluster(x))
         .reverse();
 
       mountButton();
       renderList();
       applyColors();
 
-      if (showAlert) alert(`Today Received లో ${itemsList.length} ఎంట్రీలు ఉన్నాయి.`);
+      if (showAlert) alert(`Today Received (${today}) లో ${itemsList.length} ఎంట్రీలు ఉన్నాయి.`);
     } catch (err) {
       console.error("Kata fetch error:", err);
     }
