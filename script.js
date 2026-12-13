@@ -462,7 +462,6 @@ function viewFieldActivities(fIdx) {
                 ${radioListHtml}
             </div>
 
-            <!-- 1. PLANTATION EXTENSION -->
             <div id="plantationExtensionBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">New Plantation extension</div>
                 <div>
@@ -489,7 +488,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- 2. GROUNDING FOLLOWUP -->
             <div id="groundingFollowupBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">Grounding</div>
                 <div>
@@ -516,7 +514,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- 3. YOUNG GARDENS MANAGEMENT -->
             <div id="youngGardensBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">Young Gardens Management</div>
                 <div>
@@ -565,7 +562,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- 4. HARVESTING -->
             <div id="harvestingActivityBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">Harvesting</div>
                 <div>
@@ -606,7 +602,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- 5. REJECTED FFB FEEDBACK -->
             <div id="rejectedFfbBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">Rejected Bunches Feedback</div>
                 <div>
@@ -640,7 +635,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- 6. WEIGHBRIDGE VISIT -->
             <div id="weighbridgeBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">Weigh bridge visit</div>
                 <div>
@@ -656,7 +650,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- 7. YIELDING GARDENS MANAGEMENT / CROP MANAGEMENT -->
             <div id="cropMgmtBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">Crop Management</div>
                 <div>
@@ -680,7 +673,6 @@ function viewFieldActivities(fIdx) {
                     <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; padding:6px 10px;">${makeRadios("cmOptionRadio", CROP_MANAGEMENT_OPTIONS, "toggleCropSubSections()")}</div>
                 </div>
 
-                <!-- Sub 7A: Irrigation -->
                 <div id="cmSubIrrigation" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; display:none; flex-direction:column; gap:10px;">
                     <div style="font-size:14px; font-weight:700; color:#0f766e;">Irrigation</div>
                     <div>
@@ -693,7 +685,6 @@ function viewFieldActivities(fIdx) {
                     </div>
                 </div>
 
-                <!-- Sub 7B: Fertilizer Application -->
                 <div id="cmSubFertilizer" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; display:none; flex-direction:column; gap:10px;">
                     <div style="font-size:14px; font-weight:700; color:#0f766e;">Fertilizer Application</div>
                     <div>
@@ -706,7 +697,6 @@ function viewFieldActivities(fIdx) {
                     </div>
                 </div>
 
-                <!-- Sub 7C: Deficiency / Pest / Disease -->
                 <div id="cmSubDpd" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; display:none; flex-direction:column; gap:10px;">
                     <div style="font-size:14px; font-weight:700; color:#0f766e;">Disease / Pest / Deficiency</div>
                     <div>
@@ -715,7 +705,6 @@ function viewFieldActivities(fIdx) {
                     </div>
                 </div>
 
-                <!-- Sub 7D: Treatment -->
                 <div id="cmSubTreatment" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; display:none; flex-direction:column; gap:10px;">
                     <div style="font-size:14px; font-weight:700; color:#0f766e;">Treatment</div>
                     <div>
@@ -732,7 +721,6 @@ function viewFieldActivities(fIdx) {
                     </div>
                 </div>
 
-                <!-- Sub 7E: Mulching -->
                 <div id="cmSubMulching" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; display:none; flex-direction:column; gap:10px;">
                     <div style="font-size:14px; font-weight:700; color:#0f766e;">Mulching</div>
                     <div>
@@ -749,7 +737,6 @@ function viewFieldActivities(fIdx) {
                     </div>
                 </div>
 
-                <!-- Sub 7F: Herbicide Application -->
                 <div id="cmSubHerbicide" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; display:none; flex-direction:column; gap:10px;">
                     <div style="font-size:14px; font-weight:700; color:#0f766e;">Herbicide Application</div>
                     <div>
@@ -763,7 +750,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- 8. FARMER GENERAL VISIT -->
             <div id="generalVisitBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">General Visit</div>
                 <div>
@@ -784,7 +770,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- 9. FARMER SERVICES (DOCS) -->
             <div id="farmerDocsBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">Farmer services (docs)</div>
                 <div>
@@ -802,7 +787,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- 10. VHA / HO / OTHER DEPT WORK -->
             <div id="deptWorkBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">VHA /HO/ DHO/ VRO/Other dept works</div>
                 <div>
@@ -812,7 +796,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- 11. SAPLINGS UNLOADING -->
             <div id="saplingsUnloadBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">Saplings Unloading</div>
                 <div>
@@ -833,7 +816,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- 12. SAMPLES COLLECTION -->
             <div id="samplesCollectBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">Samples Collection</div>
                 <div>
@@ -854,7 +836,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- 13. OUTGOING FFB TRACKING -->
             <div id="outgoingFfbBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">Outgoing FFB</div>
                 <div>
@@ -875,7 +856,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- 14. GARDEN / FIELD SURVEY -->
             <div id="gardenSurveyBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">Garden / Field Survey</div>
                 <div>
@@ -884,7 +864,6 @@ function viewFieldActivities(fIdx) {
                 </div>
             </div>
 
-            <!-- REMARKS SECTION -->
             <div style="background:#f9fafb; border:1px solid #e5e7eb; border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#111827;">Remarks</div>
                 <div>
@@ -2485,7 +2464,7 @@ function processImportFile(file) {
             }
 
             jsonData.forEach(row => {
-                let clusterNo = getFieldValue(row, ['Cluster No.', 'Cluster No', 'Cluster', 'CLUSTER']);
+                let clusterNo = getFieldValue(row, ['Cluster Name', 'Cluster No.', 'Cluster No', 'Cluster', 'CLUSTER']);
                 let rowFaName = getFieldValue(row, ['FA Name', 'Field Assistant', 'FA']);
                 if (rowFaName && !currentFAName) {
                     currentFAName = rowFaName;
@@ -2504,7 +2483,7 @@ function processImportFile(file) {
                 let oldLandId = getFieldValue(row, ['Old Land ID', 'OldLandID', 'Old_Land_ID', 'Old ID']);
                 let area = parseFloat(getFieldValue(row, ['Area Proposed', 'Acres', 'Area', 'No. of Acres Harvesting'])) || 0;
                 let phoneNum = getFieldValue(row, ['Phone Number', 'Phone', 'Mobile', 'Cell']);
-                let plantYear = getFieldValue(row, ['Plantation Year', 'Planting Year', 'Plant Year', 'Year']);
+                let plantYear = getFieldValue(row, ['Year of plantation', 'Plantation Year', 'Planting Year', 'Plant Year', 'Year']);
                 let rawHDate = getFieldValue(row, ['Harvest Date', 'Date']);
                 let hDate = rawHDate ? normalizeDateStr(rawHDate) : '';
                 let hTons = parseFloat(getFieldValue(row, ['Estimated Tons', 'Tons'])) || 0;
@@ -2831,6 +2810,481 @@ function exportSyncBundleJSON() {
 })();
 
 // =========================================================
+// ALL CLUSTERS FIREBASE UPLOAD + CLUSTER LOGIN + LIVE SYNC
+// =========================================================
+(function () {
+  if (window.__NBL_ALL_CLUSTER_FIREBASE_LOADED__) return;
+  window.__NBL_ALL_CLUSTER_FIREBASE_LOADED__ = true;
+
+  const DB_URL = "https://oilpam-tracker-default-rtdb.firebaseio.com";
+  const SESSION_KEY = "nbl_active_cluster_session_v1";
+  const DEFAULT_PIN = "1234";
+  const ADMIN_PIN = "9999"; // మీ Admin PIN ఇక్కడ మార్చుకోవచ్చు
+
+  function cleanClusterKey(raw) {
+    if (typeof raw === "number") {
+      if (isNaN(raw)) return "";
+      return String(Math.trunc(raw));
+    }
+    const s = String(raw || "").trim().toLowerCase();
+    if (!s) return "";
+    const floatMatch = s.match(/^c?(\d+)\.0+$/i);
+    if (floatMatch) return floatMatch[1];
+    const m = s.match(/\b(c?\d{1,6})\b/i);
+    if (m) return m[1].replace(/^c/, "");
+    return s.replace(/[^a-z0-9_-]/g, "_");
+  }
+
+  function getSession() {
+    try {
+      const raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.clusterKey) return parsed;
+    } catch (_) {}
+    return null;
+  }
+
+  function setSession(sess) {
+    try {
+      const str = JSON.stringify(sess);
+      sessionStorage.setItem(SESSION_KEY, str);
+      localStorage.setItem(SESSION_KEY, str);
+    } catch (_) {}
+  }
+
+  function clearSession() {
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(SESSION_KEY);
+    } catch (_) {}
+  }
+
+  function parseExcelRowsToClusterMap(jsonData) {
+    function getField(rowObj, names) {
+      const keys = Object.keys(rowObj || {});
+      for (const p of names) {
+        const cleanP = p.toLowerCase().replace(/[^a-z0-9]/g, "");
+        const k = keys.find(key => key.toLowerCase().replace(/[^a-z0-9]/g, "") === cleanP);
+        if (k && rowObj[k] !== null && rowObj[k] !== undefined && String(rowObj[k]).trim() !== "") {
+          return String(rowObj[k]).trim();
+        }
+      }
+      return "";
+    }
+
+    const clusterBuckets = new Map();
+
+    (jsonData || []).forEach(row => {
+      const rawCluster = getField(row, ["Cluster Name", "Cluster No.", "Cluster No", "Cluster", "CLUSTER"]);
+      const cKey = cleanClusterKey(rawCluster);
+      if (!cKey) return;
+
+      const clusterDisplay = /^\d+\.0+$/.test(rawCluster) ? String(parseInt(rawCluster, 10)) : rawCluster.trim();
+
+      if (!clusterBuckets.has(cKey)) clusterBuckets.set(cKey, []);
+      const list = clusterBuckets.get(cKey);
+
+      const fLast = getField(row, ["Owner Last Name", "Surname", "Last Name"]);
+      const fFirst = getField(row, ["Farm Owner Name", "First Name", "Farmer Name", "Name", "Owner Name"]);
+      const farmerName = (fLast && fFirst) ? `${fLast} ${fFirst}` : (fFirst || fLast || "");
+
+      const sLast = getField(row, ["Supplier Last Name"]);
+      const sFirst = getField(row, ["Supplier Name"]);
+      const supplierName = (sLast && sFirst) ? `${sLast} ${sFirst}` : (sFirst || sLast || farmerName);
+
+      const ownerId = getField(row, ["Farmowner ID", "Owner ID", "FarmownerID", "OwnerID"]);
+      const sapId = getField(row, ["SAP ID", "SAP", "SAPID"]);
+      const supplierId = getField(row, ["Supplier ID", "SupplierID"]) || sapId;
+      const landId = getField(row, ["Farmer/Land ID", "Land ID", "LandID", "Plot ID", "PlotID"]);
+      const oldLandId = getField(row, ["Old Land ID", "OldLandID", "Old_Land_ID", "Old ID"]);
+      const area = parseFloat(getField(row, ["Area Proposed", "Acres", "Area", "No. of Acres Harvesting"])) || 0;
+      const phoneNum = getField(row, ["Phone Number", "Phone", "Mobile", "Cell"]);
+      const plantYear = getField(row, ["Year of plantation", "Plantation Year", "Planting Year", "Plant Year", "Year"]);
+      const rawHDate = getField(row, ["Harvest Date", "Date"]);
+      const hDate = rawHDate && typeof normalizeDateStr === "function" ? normalizeDateStr(rawHDate) : rawHDate;
+      const hTons = parseFloat(getField(row, ["Estimated Tons", "Tons"])) || 0;
+      const hAcres = parseFloat(getField(row, ["No. of Acres Harvesting", "Harvest Acres"])) || area;
+      const hWeightBridge = getField(row, ["Expected CC", "CC", "WeightBridge"]);
+
+      if (!farmerName && !ownerId && !landId) return;
+
+      let targetFarmer = null;
+      if (landId) {
+        targetFarmer = list.find(f =>
+          Array.isArray(f.lands) &&
+          f.lands.some(l => String(l.landId || "").trim().toLowerCase() === landId.toLowerCase())
+        );
+      }
+      if (!targetFarmer && ownerId) {
+        targetFarmer = list.find(f => String(f.owner || "").trim() === ownerId);
+      }
+      if (!targetFarmer && farmerName) {
+        targetFarmer = list.find(f => String(f.name || "").trim().toLowerCase() === farmerName.toLowerCase());
+      }
+
+      if (!targetFarmer) {
+        targetFarmer = {
+          name: farmerName || "Unknown Farmer",
+          owner: ownerId,
+          sap: sapId,
+          supplierId: supplierId,
+          supplier: supplierName,
+          phone: phoneNum,
+          cluster: clusterDisplay,
+          lands: [],
+          generalVisits: [],
+          fertilizerHistory: [],
+          fieldActivities: []
+        };
+        list.push(targetFarmer);
+      } else {
+        if (phoneNum && !targetFarmer.phone) targetFarmer.phone = phoneNum;
+        if (supplierId && !targetFarmer.supplierId) targetFarmer.supplierId = supplierId;
+        if (supplierName && !targetFarmer.supplier) targetFarmer.supplier = supplierName;
+        if (ownerId && !targetFarmer.owner) targetFarmer.owner = ownerId;
+        if (clusterDisplay && !targetFarmer.cluster) targetFarmer.cluster = clusterDisplay;
+      }
+
+      if (landId) {
+        let existingLand = targetFarmer.lands.find(
+          l => String(l.landId || "").trim().toLowerCase() === landId.toLowerCase()
+        );
+        if (!existingLand) {
+          existingLand = {
+            landId: landId,
+            oldLandId: oldLandId,
+            cluster: clusterDisplay,
+            area: area,
+            plantYear: plantYear || "N/A",
+            history: []
+          };
+          targetFarmer.lands.push(existingLand);
+        } else {
+          if (oldLandId && !existingLand.oldLandId) existingLand.oldLandId = oldLandId;
+          if (area > 0) existingLand.area = area;
+          if (plantYear) existingLand.plantYear = plantYear;
+        }
+
+        if (hDate || hTons > 0) {
+          const dUse = hDate || (typeof getTodayStr === "function" ? getTodayStr() : new Date().toISOString().slice(0, 10));
+          const isDup = existingLand.history.some(
+            h => h.date === dUse && parseFloat(h.tons) === hTons
+          );
+          if (!isDup) {
+            existingLand.history.push({
+              date: dUse,
+              acres: hAcres,
+              tons: hTons,
+              weightBridge: hWeightBridge,
+              isHarvestDone: false
+            });
+          }
+        }
+      }
+    });
+
+    return clusterBuckets;
+  }
+
+  async function uploadAllClustersToFirebase(file, defaultPin, onProgress) {
+    if (!file) throw new Error("ఫైల్ ఎంచుకోండి.");
+    if (typeof XLSX === "undefined") throw new Error("XLSX library లోడ్ కాలేదు.");
+
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(new Uint8Array(buf), { type: "array" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const jsonData = XLSX.utils.sheet_to_json(ws, { defval: "" });
+    const clusterMap = parseExcelRowsToClusterMap(jsonData);
+
+    const entries = Array.from(clusterMap.entries());
+    if (entries.length === 0) {
+      throw new Error("Excel లో valid Cluster Name ఉన్న రోస్ ఏమీ కనిపించలేదు.");
+    }
+
+    const pinToSet = String(defaultPin || DEFAULT_PIN).trim() || DEFAULT_PIN;
+    let done = 0;
+    const total = entries.length;
+    const batchSize = 6;
+
+    for (let i = 0; i < entries.length; i += batchSize) {
+      const batch = entries.slice(i, i + batchSize);
+      await Promise.all(batch.map(async ([cKey, cFarmers]) => {
+        const authUrl = `${DB_URL}/cluster_auth/${encodeURIComponent(cKey)}.json`;
+        const authCheck = await fetch(authUrl);
+        const existingAuth = authCheck.ok ? await authCheck.json() : null;
+        if (!existingAuth || !existingAuth.pin) {
+          await fetch(authUrl, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              clusterKey: cKey,
+              clusterLabel: (cFarmers[0] && cFarmers[0].cluster) || cKey,
+              pin: pinToSet,
+              updatedAt: new Date().toISOString()
+            })
+          });
+        }
+
+        const dataUrl = `${DB_URL}/cluster_data/${encodeURIComponent(cKey)}/farmers.json`;
+        const res = await fetch(dataUrl, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(cFarmers)
+        });
+        if (!res.ok) {
+          throw new Error(`Cluster ${cKey} upload failed (HTTP ${res.status})`);
+        }
+        done++;
+        if (typeof onProgress === "function") onProgress(done, total, cKey);
+      }));
+    }
+
+    return total;
+  }
+
+  async function loginClusterFromFirebase(rawClusterInput, pinInput) {
+    const cKey = cleanClusterKey(rawClusterInput);
+    const pin = String(pinInput || "").trim();
+    if (!cKey) throw new Error("Cluster ID నమోదు చేయండి (ఉదా: 104).");
+    if (!pin) throw new Error("PIN / Password నమోదు చేయండి.");
+
+    const authUrl = `${DB_URL}/cluster_auth/${encodeURIComponent(cKey)}.json`;
+    const authRes = await fetch(authUrl);
+    if (!authRes.ok) throw new Error("Firebase నుండి Login వివరాలు తీసుకోలేకపోయాం.");
+
+    const authObj = await authRes.json();
+    if (!authObj || !authObj.pin) {
+      throw new Error(`Cluster "${cKey}" లాగిన్ ఇంకా సెట్ కాలేదు.`);
+    }
+    if (String(authObj.pin).trim() !== pin) {
+      throw new Error("తప్పు PIN / Password ఎంటర్ చేశారు.");
+    }
+
+    const dataUrl = `${DB_URL}/cluster_data/${encodeURIComponent(cKey)}/farmers.json`;
+    const dataRes = await fetch(dataUrl);
+    if (!dataRes.ok) throw new Error(`Cluster ${cKey} డేటా లోడ్ అవ్వలేదు.`);
+
+    const rawFarmers = await dataRes.json();
+    const list = Array.isArray(rawFarmers)
+      ? rawFarmers
+      : rawFarmers && typeof rawFarmers === "object"
+        ? Object.values(rawFarmers)
+        : [];
+
+    setSession({
+      clusterKey: cKey,
+      clusterLabel: authObj.clusterLabel || rawClusterInput.trim(),
+      loggedInAt: Date.now()
+    });
+
+    if (Array.isArray(farmers)) {
+      farmers.length = 0;
+      list.forEach(item => {
+        if (item && typeof item === "object") farmers.push(item);
+      });
+    } else {
+      window.farmers = list;
+    }
+
+    if (typeof cleanupDuplicates === "function") cleanupDuplicates();
+    if (typeof buildSearchIndex === "function") buildSearchIndex();
+    if (typeof updateDashboard === "function") updateDashboard();
+    if (typeof populateFarmerDropdowns === "function") populateFarmerDropdowns();
+    if (typeof renderHarvestedTable === "function") renderHarvestedTable();
+    if (typeof renderTodayHarvestTable === "function") renderTodayHarvestTable();
+    if (typeof renderFarmerCards === "function") renderFarmerCards();
+
+    try {
+      localStorage.setItem("nbl_farmers_data", JSON.stringify(list));
+      localStorage.setItem("farmersData", JSON.stringify(list));
+    } catch (_) {}
+
+    return { clusterKey: cKey, count: list.length };
+  }
+
+  async function pushCurrentClusterToFirebase() {
+    const sess = getSession();
+    if (!sess || !sess.clusterKey) return;
+    const list = Array.isArray(farmers) ? farmers : (window.farmers || []);
+    const url = `${DB_URL}/cluster_data/${encodeURIComponent(sess.clusterKey)}/farmers.json`;
+    try {
+      await fetch(url, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(list)
+      });
+    } catch (e) {
+      console.warn("Cluster Firebase sync pending (offline/retry):", e);
+    }
+  }
+
+  function wrapSaveDataForCloud() {
+    if (typeof window.saveData === "function" && !window.__NBL_SAVE_WRAPPED_FOR_CLUSTER__) {
+      window.__NBL_SAVE_WRAPPED_FOR_CLUSTER__ = true;
+      const orig = window.saveData;
+      window.saveData = function () {
+        orig.apply(this, arguments);
+        pushCurrentClusterToFirebase();
+      };
+    }
+  }
+
+  function showLoginOverlay() {
+    if (document.getElementById("nblClusterLoginScreen")) return;
+    const overlay = document.createElement("div");
+    overlay.id = "nblClusterLoginScreen";
+    overlay.style.cssText = `
+      position:fixed; inset:0; background:rgba(15,23,42,0.85);
+      z-index:99999; display:flex; align-items:center; justify-content:center; padding:16px;
+    `;
+    overlay.innerHTML = `
+      <div style="background:#fff; width:100%; max-width:390px; border-radius:14px; padding:22px; box-shadow:0 20px 40px rgba(0,0,0,0.35); font-family:inherit;">
+        <h3 style="margin:0 0 6px; color:#0f172a; font-size:18px;">🔐 Cluster Login</h3>
+        <p style="margin:0 0 14px; color:#475569; font-size:12.5px;">మీ Cluster ID మరియు PIN ఎంటర్ చేయండి. ఏ ఫోన్ నుండి లాగిన్ అయినా మీ క్లస్టర్ డేటా వస్తుంది.</p>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <input id="cLoginClusterId" type="text" placeholder="Cluster ID (ఉదా: 104)" style="padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px;">
+          <input id="cLoginPin" type="password" placeholder="PIN / Password" style="padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px;">
+          <button id="cLoginSubmitBtn" type="button" style="background:#0f766e; color:#fff; border:none; padding:11px; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer;">Login & Load Cluster Data</button>
+          <div id="cLoginStatusMsg" style="font-size:12px; color:#dc2626; min-height:18px;"></div>
+        </div>
+
+        <div style="margin-top:10px; text-align:right;">
+          <button id="cAdminUnlockBtn" type="button" style="background:none; border:none; color:#64748b; font-size:11.5px; text-decoration:underline; cursor:pointer;">🔒 Admin Upload</button>
+        </div>
+
+        <div id="cAdminBulkSection" style="display:none; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:12px; margin-top:10px;">
+          <div style="font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:6px;">📤 Admin: All Clusters Bulk Upload (Excel)</div>
+          <input id="cBulkExcelInput" type="file" accept=".xlsx,.xls,.csv" style="width:100%; font-size:12px; margin-bottom:8px;">
+          <button id="cBulkUploadBtn" type="button" style="width:100%; background:#2563eb; color:#fff; border:none; padding:9px; border-radius:8px; font-size:12.5px; font-weight:700; cursor:pointer;">Upload All Clusters to Firebase</button>
+          <div id="cBulkProgressMsg" style="font-size:11.5px; color:#0f766e; margin-top:6px;"></div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    const loginBtn = document.getElementById("cLoginSubmitBtn");
+    const statusEl = document.getElementById("cLoginStatusMsg");
+    loginBtn.addEventListener("click", async () => {
+      const cVal = document.getElementById("cLoginClusterId").value;
+      const pVal = document.getElementById("cLoginPin").value;
+      loginBtn.disabled = true;
+      loginBtn.textContent = "Loading...";
+      statusEl.style.color = "#475569";
+      statusEl.textContent = "Firebase నుండి డేటా లోడ్ అవుతోంది...";
+      try {
+        const res = await loginClusterFromFirebase(cVal, pVal);
+        overlay.remove();
+        addClusterTopBadge(res.clusterKey);
+      } catch (err) {
+        statusEl.style.color = "#dc2626";
+        statusEl.textContent = err.message || "Login విఫలమైంది.";
+      } finally {
+        loginBtn.disabled = false;
+        loginBtn.textContent = "Login & Load Cluster Data";
+      }
+    });
+
+    const unlockBtn = document.getElementById("cAdminUnlockBtn");
+    const adminSection = document.getElementById("cAdminBulkSection");
+    unlockBtn.addEventListener("click", () => {
+      if (adminSection.style.display === "block") {
+        adminSection.style.display = "none";
+        return;
+      }
+      const enteredAdminPin = window.prompt("Admin PIN ఎంటర్ చేయండి:");
+      if (enteredAdminPin === null) return;
+      if (String(enteredAdminPin).trim() === ADMIN_PIN) {
+        adminSection.style.display = "block";
+      } else {
+        alert("తప్పు Admin PIN!");
+      }
+    });
+
+    const bulkBtn = document.getElementById("cBulkUploadBtn");
+    const bulkFile = document.getElementById("cBulkExcelInput");
+    const bulkMsg = document.getElementById("cBulkProgressMsg");
+    bulkBtn.addEventListener("click", async () => {
+      if (!bulkFile.files || !bulkFile.files[0]) {
+        bulkMsg.style.color = "#dc2626";
+        bulkMsg.textContent = "ముందుగా Excel ఫైల్ ఎంచుకోండి.";
+        return;
+      }
+      bulkBtn.disabled = true;
+      bulkBtn.textContent = "Uploading...";
+      bulkMsg.style.color = "#0f766e";
+      bulkMsg.textContent = "Clusters విభజించి అప్‌లోడ్ చేస్తోంది...";
+      try {
+        const total = await uploadAllClustersToFirebase(bulkFile.files[0], DEFAULT_PIN, (done, tot, ck) => {
+          bulkMsg.textContent = `Uploaded ${done}/${tot} clusters (Last: ${ck})...`;
+        });
+        bulkMsg.textContent = `పూర్తయింది! మొత్తం ${total} clusters Firebase లో సేవ్ అయ్యాయి (Default PIN: ${DEFAULT_PIN}).`;
+      } catch (err) {
+        bulkMsg.style.color = "#dc2626";
+        bulkMsg.textContent = err.message || "Upload లోపం వచ్చింది.";
+      } finally {
+        bulkBtn.disabled = false;
+        bulkBtn.textContent = "Upload All Clusters to Firebase";
+      }
+    });
+  }
+
+  function addClusterTopBadge(clusterKey) {
+    if (!clusterKey || document.getElementById("nblActiveClusterBar")) return;
+    const bar = document.createElement("div");
+    bar.id = "nblActiveClusterBar";
+    bar.style.cssText = `
+      background:#0f172a; color:#fff; padding:6px 12px; font-size:12px;
+      display:flex; justify-content:space-between; align-items:center; gap:8px;
+    `;
+    bar.innerHTML = `
+      <span>🟢 Active Cluster: <strong>${clusterKey}</strong> (Firebase Sync)</span>
+      <button id="nblSwitchClusterBtn" type="button" style="background:#f59e0b; color:#0f172a; border:none; border-radius:6px; padding:3px 9px; font-weight:700; cursor:pointer; font-size:11.5px;">Switch Cluster / Logout</button>
+    `;
+    document.body.prepend(bar);
+    document.getElementById("nblSwitchClusterBtn").addEventListener("click", () => {
+      clearSession();
+      bar.remove();
+      showLoginOverlay();
+    });
+  }
+
+  async function boot() {
+    wrapSaveDataForCloud();
+    const sess = getSession();
+    if (sess && sess.clusterKey) {
+      addClusterTopBadge(sess.clusterKey);
+      try {
+        const res = await fetch(`${DB_URL}/cluster_data/${encodeURIComponent(sess.clusterKey)}/farmers.json`);
+        if (res.ok) {
+          const data = await res.json();
+          const list = Array.isArray(data) ? data : (data && typeof data === "object" ? Object.values(data) : []);
+          if (list.length > 0 && Array.isArray(farmers)) {
+            farmers.length = 0;
+            list.forEach(x => farmers.push(x));
+            if (typeof cleanupDuplicates === "function") cleanupDuplicates();
+            if (typeof buildSearchIndex === "function") buildSearchIndex();
+            if (typeof updateDashboard === "function") updateDashboard();
+            if (typeof populateFarmerDropdowns === "function") populateFarmerDropdowns();
+            if (typeof renderHarvestedTable === "function") renderHarvestedTable();
+            if (typeof renderTodayHarvestTable === "function") renderTodayHarvestTable();
+            if (typeof renderFarmerCards === "function") renderFarmerCards();
+          }
+        }
+      } catch (_) {}
+    } else {
+      showLoginOverlay();
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(boot, 300));
+  } else {
+    setTimeout(boot, 300);
+  }
+})();
+
+// =========================================================
 // TODAY RECEIVED (CLUSTER-BASED FILTER + TODAY-ONLY + SUPPLIER NAME)
 // =========================================================
 (function () {
@@ -2958,6 +3412,15 @@ function exportSyncBundleJSON() {
 
     const byId = new Map();
     const myClusters = new Set();
+
+    try {
+      const activeSessRaw = sessionStorage.getItem("nbl_active_cluster_session_v1") || localStorage.getItem("nbl_active_cluster_session_v1");
+      if (activeSessRaw) {
+        const activeSess = JSON.parse(activeSessRaw);
+        if (activeSess && activeSess.clusterKey) addClusterKeys(myClusters, activeSess.clusterKey);
+        if (activeSess && activeSess.clusterLabel) addClusterKeys(myClusters, activeSess.clusterLabel);
+      }
+    } catch (_) {}
 
     const indexLocalFarmer = (f) => {
       if (!f || typeof f !== "object") return;
