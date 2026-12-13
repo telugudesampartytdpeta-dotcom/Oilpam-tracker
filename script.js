@@ -1,5 +1,5 @@
 // =========================================================
-// OIL PALM HARVESTING & FIELD ACTIVITY MANAGEMENT SYSTEM (FAST & OPTIMIZED)
+// OIL PALM HARVESTING & FIELD ACTIVITY MANAGEMENT SYSTEM (COMPLETE & FAST)
 // =========================================================
 
 function getTodayStr() {
@@ -2832,7 +2832,7 @@ function saveNewFarmerLand() {
 }
 
 // =========================================================
-// ALL CLUSTERS FIREBASE UPLOAD + CLUSTER LOGIN + SAFE SYNC
+// ALL CLUSTERS FIREBASE UPLOAD (SYNC TO CLUSTER_DATA + ADMIN + KATA APP)
 // =========================================================
 (function () {
   if (window.__NBL_ALL_CLUSTER_FIREBASE_LOADED__) return;
@@ -3009,6 +3009,25 @@ function saveNewFarmerLand() {
     return clusterBuckets;
   }
 
+  function buildMasterFarmerSummary(farmerObj, cKey) {
+    const firstLand = Array.isArray(farmerObj.lands) && farmerObj.lands[0] ? farmerObj.lands[0] : null;
+    const totalAcres = (farmerObj.lands || []).reduce((s, l) => s + (parseFloat(l.area) || 0), 0);
+    return {
+      name: farmerObj.name || "Unknown Farmer",
+      owner: farmerObj.owner || "",
+      sap: farmerObj.sap || farmerObj.supplierId || "",
+      supplierId: farmerObj.supplierId || farmerObj.sap || "",
+      supplier: farmerObj.supplier || farmerObj.name || "",
+      phone: farmerObj.phone || "",
+      cluster: farmerObj.cluster || cKey,
+      clusterKey: cKey,
+      landId: firstLand ? (firstLand.landId || "") : "",
+      oldLandId: firstLand ? (firstLand.oldLandId || "") : "",
+      area: Number(totalAcres.toFixed(2)),
+      landsCount: Array.isArray(farmerObj.lands) ? farmerObj.lands.length : 0
+    };
+  }
+
   async function uploadAllClustersToFirebase(file, defaultPin, onProgress) {
     if (!file) throw new Error("ఫైల్ ఎంచుకోండి.");
     if (typeof XLSX === "undefined") throw new Error("XLSX library లోడ్ కాలేదు.");
@@ -3027,11 +3046,16 @@ function saveNewFarmerLand() {
     const pinToSet = String(defaultPin || DEFAULT_PIN).trim() || DEFAULT_PIN;
     let done = 0;
     const total = entries.length;
-    const batchSize = 6;
+    const batchSize = 5;
+
+    const adminClustersPatch = {};
+    const kataFarmersPatch = {};
 
     for (let i = 0; i < entries.length; i += batchSize) {
       const batch = entries.slice(i, i + batchSize);
       await Promise.all(batch.map(async ([cKey, cFarmers]) => {
+        const clusterLabel = (cFarmers[0] && cFarmers[0].cluster) || cKey;
+
         const authUrl = `${DB_URL}/cluster_auth/${encodeURIComponent(cKey)}.json`;
         const authCheck = await fetch(authUrl);
         const existingAuth = authCheck.ok ? await authCheck.json() : null;
@@ -3041,7 +3065,7 @@ function saveNewFarmerLand() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               clusterKey: cKey,
-              clusterLabel: (cFarmers[0] && cFarmers[0].cluster) || cKey,
+              clusterLabel: clusterLabel,
               pin: pinToSet,
               updatedAt: new Date().toISOString()
             })
@@ -3067,10 +3091,46 @@ function saveNewFarmerLand() {
         if (!res.ok) {
           throw new Error(`Cluster ${cKey} upload failed (HTTP ${res.status})`);
         }
+
+        const totalAcres = safeMergedFarmers.reduce((sum, f) => {
+          return sum + (f.lands || []).reduce((ls, l) => ls + (parseFloat(l.area) || 0), 0);
+        }, 0);
+
+        adminClustersPatch[cKey] = {
+          clusterKey: cKey,
+          cluster: clusterLabel,
+          name: clusterLabel,
+          farmersCount: safeMergedFarmers.length,
+          totalAcres: Number(totalAcres.toFixed(2)),
+          farmers: safeMergedFarmers,
+          updatedAt: new Date().toISOString()
+        };
+
+        safeMergedFarmers.forEach((f, idx) => {
+          const summary = buildMasterFarmerSummary(f, cKey);
+          const rawKey = String(f.supplierId || f.sap || f.owner || `${cKey}_${idx}`).trim().replace(/[.#$\[\]\/]/g, "_");
+          if (rawKey) kataFarmersPatch[rawKey] = summary;
+        });
+
         done++;
         if (typeof onProgress === "function") onProgress(done, total, cKey);
       }));
     }
+
+    if (typeof onProgress === "function") onProgress(total, total, "Admin & Kata Apps Syncing...");
+
+    await Promise.all([
+      fetch(`${DB_URL}/clusters.json`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(adminClustersPatch)
+      }),
+      fetch(`${DB_URL}/farmers.json`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(kataFarmersPatch)
+      })
+    ]);
 
     return total;
   }
@@ -3138,7 +3198,8 @@ function saveNewFarmerLand() {
   async function pushCurrentClusterToFirebase() {
     const sess = getSession();
     if (!sess || !sess.clusterKey) return;
-    const url = `${DB_URL}/cluster_data/${encodeURIComponent(sess.clusterKey)}/farmers.json`;
+    const cKey = sess.clusterKey;
+    const url = `${DB_URL}/cluster_data/${encodeURIComponent(cKey)}/farmers.json`;
     try {
       const existingRes = await fetch(`${url}?t=${Date.now()}`);
       const existingRaw = existingRes.ok ? await existingRes.json() : null;
@@ -3149,11 +3210,43 @@ function saveNewFarmerLand() {
           : [];
 
       const mergedToPush = mergeFarmerRecords(existingList, farmers);
+
       await fetch(url, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(mergedToPush)
       });
+
+      const totalAcres = mergedToPush.reduce((sum, f) => {
+        return sum + (f.lands || []).reduce((ls, l) => ls + (parseFloat(l.area) || 0), 0);
+      }, 0);
+
+      const kataPatch = {};
+      mergedToPush.forEach((f, idx) => {
+        const rawKey = String(f.supplierId || f.sap || f.owner || `${cKey}_${idx}`).trim().replace(/[.#$\[\]\/]/g, "_");
+        if (rawKey) kataPatch[rawKey] = buildMasterFarmerSummary(f, cKey);
+      });
+
+      await Promise.all([
+        fetch(`${DB_URL}/clusters/${encodeURIComponent(cKey)}.json`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clusterKey: cKey,
+            cluster: sess.clusterLabel || cKey,
+            name: sess.clusterLabel || cKey,
+            farmersCount: mergedToPush.length,
+            totalAcres: Number(totalAcres.toFixed(2)),
+            farmers: mergedToPush,
+            updatedAt: new Date().toISOString()
+          })
+        }),
+        fetch(`${DB_URL}/farmers.json`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(kataPatch)
+        })
+      ]);
     } catch (e) {
       console.warn("Cluster Firebase sync pending:", e);
     }
@@ -3187,7 +3280,7 @@ function saveNewFarmerLand() {
         <div id="cAdminBulkSection" style="display:none; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:12px; margin-top:10px;">
           <div style="font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:6px;">📤 Admin: All Clusters Bulk Upload (Excel)</div>
           <input id="cBulkExcelInput" type="file" accept=".xlsx,.xls,.csv" style="width:100%; font-size:12px; margin-bottom:8px;">
-          <button id="cBulkUploadBtn" type="button" style="width:100%; background:#2563eb; color:#fff; border:none; padding:9px; border-radius:8px; font-size:12.5px; font-weight:700; cursor:pointer;">Upload All Clusters to Firebase</button>
+          <button id="cBulkUploadBtn" type="button" style="width:100%; background:#2563eb; color:#fff; border:none; padding:9px; border-radius:8px; font-size:12.5px; font-weight:700; cursor:pointer;">Upload All Clusters (FA + Admin + Kata)</button>
           <div id="cBulkProgressMsg" style="font-size:11.5px; color:#0f766e; margin-top:6px;"></div>
         </div>
       </div>
@@ -3244,18 +3337,18 @@ function saveNewFarmerLand() {
       bulkBtn.disabled = true;
       bulkBtn.textContent = "Uploading...";
       bulkMsg.style.color = "#0f766e";
-      bulkMsg.textContent = "Clusters విభజించి Safe Merge చేస్తోంది...";
+      bulkMsg.textContent = "Clusters విభజించి FA + Admin + Kata Apps కి అప్‌లోడ్ చేస్తోంది...";
       try {
         const total = await uploadAllClustersToFirebase(bulkFile.files[0], DEFAULT_PIN, (done, tot, ck) => {
-          bulkMsg.textContent = `Merged & Uploaded ${done}/${tot} clusters (Last: ${ck})...`;
+          bulkMsg.textContent = `Uploaded ${done}/${tot} clusters (${ck})...`;
         });
-        bulkMsg.textContent = `పూర్తయింది! మొత్తం ${total} clusters పాత డేటా పోకుండా Merge అయ్యాయి (Default PIN: ${DEFAULT_PIN}).`;
+        bulkMsg.textContent = `పూర్తయింది! మొత్తం ${total} clusters FA App, Admin App & Kata App లలోకి అప్‌డేట్ అయ్యాయి (PIN: ${DEFAULT_PIN}).`;
       } catch (err) {
         bulkMsg.style.color = "#dc2626";
         bulkMsg.textContent = err.message || "Upload లోపం వచ్చింది.";
       } finally {
         bulkBtn.disabled = false;
-        bulkBtn.textContent = "Upload All Clusters to Firebase";
+        bulkBtn.textContent = "Upload All Clusters (FA + Admin + Kata)";
       }
     });
   }
@@ -3284,7 +3377,6 @@ function saveNewFarmerLand() {
     const sess = getSession();
     if (sess && sess.clusterKey) {
       addClusterTopBadge(sess.clusterKey);
-      // Background non-blocking sync so app opens immediately from local cache
       fetch(`${DB_URL}/cluster_data/${encodeURIComponent(sess.clusterKey)}/farmers.json?t=${Date.now()}`)
         .then(res => res.ok ? res.json() : null)
         .then(data => {
@@ -3320,7 +3412,7 @@ function saveNewFarmerLand() {
 })();
 
 // =========================================================
-// LIGHTWEIGHT TODAY RECEIVED (NO INFINITE OBSERVER / NO FULL DB FETCH)
+// LIGHTWEIGHT TODAY RECEIVED (FAST + SUPPORTS CLUSTER & MASTER LOOKUP)
 // =========================================================
 (function () {
   if (window.__NBL_KATA_SAFE_PATCH_LOADED__) return;
