@@ -4345,3 +4345,295 @@ function saveNewFarmerLand() {
     false
   );
 })();
+(function () {
+    const DB_URL = "https://oilpam-tracker-default-rtdb.firebaseio.com";
+
+    function cleanCKey(raw) {
+        if (typeof raw === "number") return isNaN(raw) ? "" : String(Math.trunc(raw));
+        const s = String(raw || "").trim().toLowerCase();
+        if (!s) return "";
+        const fm = s.match(/^c?(\d+)\.0+$/i);
+        if (fm) return fm[1];
+        const m = s.match(/\b(c?\d{1,6})\b/i);
+        if (m) return m[1].replace(/^c/, "");
+        return s.replace(/[^a-z0-9_-]/g, "_");
+    }
+
+    function getVal(row, names) {
+        const keys = Object.keys(row || {});
+        for (const n of names) {
+            const p = n.toLowerCase().replace(/[^a-z0-9]/g, "");
+            const k = keys.find(x => x.toLowerCase().replace(/[^a-z0-9]/g, "") === p);
+            if (k && row[k] !== null && row[k] !== undefined && String(row[k]).trim() !== "") {
+                return String(row[k]).trim();
+            }
+        }
+        return "";
+    }
+
+    function parseExcelByCluster(jsonData) {
+        const map = new Map();
+        (jsonData || []).forEach(row => {
+            const rawC = getVal(row, ["Cluster Name", "Cluster No.", "Cluster No", "Cluster", "CLUSTER"]);
+            const cKey = cleanCKey(rawC);
+            if (!cKey) return;
+            const cLabel = /^\d+\.0+$/.test(rawC) ? String(parseInt(rawC, 10)) : rawC.trim();
+            if (!map.has(cKey)) map.set(cKey, []);
+            const list = map.get(cKey);
+
+            const fLast = getVal(row, ["Owner Last Name", "Surname", "Last Name"]);
+            const fFirst = getVal(row, ["Farm Owner Name", "First Name", "Farmer Name", "Name", "Owner Name"]);
+            const farmerName = (fLast && fFirst) ? `${fLast} ${fFirst}` : (fFirst || fLast || "");
+
+            const sLast = getVal(row, ["Supplier Last Name"]);
+            const sFirst = getVal(row, ["Supplier Name"]);
+            const supplierName = (sLast && sFirst) ? `${sLast} ${sFirst}` : (sFirst || sLast || farmerName);
+
+            const ownerId = getVal(row, ["Farmowner ID", "Owner ID", "Owner Code", "FarmownerID", "OwnerID", "OwnerCode"]);
+            const rawSup = getVal(row, ["Supplier ID", "SupplierID", "SAP ID", "SAP", "SAPID"]);
+            const sup1600 = typeof clean1600Token === "function" ? clean1600Token(rawSup) : rawSup;
+            const landId = getVal(row, ["Farmer/Land ID", "Land ID", "LandID", "Plot ID", "PlotID"]);
+            const oldLandId = getVal(row, ["Old Land ID", "OldLandID", "Old_Land_ID", "Old ID"]);
+            const surveyNumber = getVal(row, ["Survey Number", "Survey No.", "Survey No", "SurveyNo", "Survey_No", "Survey_Number", "Sy No", "Sy.No"]);
+            const area = parseFloat(getVal(row, ["Area Proposed", "Acres", "Area", "No. of Acres Harvesting"])) || 0;
+            const phoneNum = getVal(row, ["Phone Number", "Phone", "Mobile", "Cell"]);
+            const plantYear = getVal(row, ["Year of plantation", "Plantation Year", "Planting Year", "Plant Year", "Year"]);
+            const rawHDate = getVal(row, ["Harvest Date", "Date"]);
+            const hDate = rawHDate && typeof normalizeDateStr === "function" ? normalizeDateStr(rawHDate) : rawHDate;
+            const hTons = parseFloat(getVal(row, ["Estimated Tons", "Tons"])) || 0;
+            const hAcres = parseFloat(getVal(row, ["No. of Acres Harvesting", "Harvest Acres"])) || area;
+            const hWB = getVal(row, ["Expected CC", "CC", "WeightBridge"]);
+            const hAM = getVal(row, ["Area Manager", "AreaManager", "AM"]);
+
+            if (!farmerName && !ownerId && !landId) return;
+
+            const oKey = typeof normalizeOwnerIdKey === "function" ? normalizeOwnerIdKey(ownerId) : ownerId.toLowerCase();
+            let target = null;
+            if (oKey) {
+                target = list.find(f => (typeof normalizeOwnerIdKey === "function" ? normalizeOwnerIdKey(f.owner) : String(f.owner || "").toLowerCase()) === oKey);
+            } else if (farmerName) {
+                target = list.find(f => !f.owner && String(f.name || "").trim().toLowerCase() === farmerName.toLowerCase());
+            }
+
+            if (!target) {
+                target = {
+                    name: farmerName || "Unknown Farmer",
+                    owner: ownerId,
+                    sap: sup1600,
+                    supplierId: sup1600,
+                    supplier: supplierName,
+                    phone: phoneNum,
+                    cluster: cLabel,
+                    surveyNumber: surveyNumber,
+                    lands: [],
+                    generalVisits: [],
+                    fertilizerHistory: [],
+                    fieldActivities: []
+                };
+                list.push(target);
+            } else {
+                if (farmerName) target.name = farmerName;
+                if (phoneNum) target.phone = phoneNum;
+                if (surveyNumber) target.surveyNumber = surveyNumber;
+                if (sup1600) { target.supplierId = sup1600; target.sap = sup1600; }
+                if (supplierName) target.supplier = supplierName;
+                if (cLabel) target.cluster = cLabel;
+            }
+
+            if (landId) {
+                const lKey = typeof normalizeLandIdKey === "function" ? normalizeLandIdKey(landId) : landId.toLowerCase();
+                let land = target.lands.find(l => (typeof normalizeLandIdKey === "function" ? normalizeLandIdKey(l.landId) : String(l.landId || "").toLowerCase()) === lKey);
+                if (!land) {
+                    land = {
+                        landId: landId,
+                        oldLandId: oldLandId,
+                        surveyNumber: surveyNumber,
+                        cluster: cLabel,
+                        area: area,
+                        plantYear: plantYear || "N/A",
+                        history: []
+                    };
+                    target.lands.push(land);
+                } else {
+                    if (oldLandId) land.oldLandId = oldLandId;
+                    if (surveyNumber) land.surveyNumber = surveyNumber;
+                    if (area > 0) land.area = area;
+                    if (plantYear) land.plantYear = plantYear;
+                }
+
+                if (hDate || hTons > 0) {
+                    const dUse = hDate || (typeof getTodayStr === "function" ? getTodayStr() : "");
+                    const exists = land.history.some(h => h.date === dUse && parseFloat(h.tons) === hTons);
+                    if (!exists) {
+                        land.history.push({
+                            date: dUse,
+                            acres: hAcres,
+                            tons: hTons,
+                            weightBridge: hWB,
+                            areaManager: hAM || "",
+                            isHarvestDone: false
+                        });
+                    }
+                }
+            }
+        });
+
+        map.forEach((arr, k) => {
+            if (typeof deduplicateFarmersList === "function") {
+                map.set(k, deduplicateFarmersList(arr));
+            }
+        });
+        return map;
+    }
+
+    function applyFarmersToPage(newFarmers) {
+        if (!Array.isArray(newFarmers)) return;
+        if (typeof farmers !== "undefined" && Array.isArray(farmers)) {
+            farmers.length = 0;
+            newFarmers.forEach(f => {
+                if (f && typeof f === "object") farmers.push(f);
+            });
+        }
+        try {
+            const raw = JSON.stringify(newFarmers);
+            localStorage.setItem("nbl_farmers_data", raw);
+            localStorage.setItem("farmersData", raw);
+        } catch (_) {}
+
+        if (typeof cachedSortedIndexed !== "undefined") cachedSortedIndexed = null;
+        if (typeof cachedListSourceRef !== "undefined") cachedListSourceRef = null;
+        if (typeof lastFilteredListRef !== "undefined") lastFilteredListRef = null;
+        if (typeof currentRenderedLimit !== "undefined") currentRenderedLimit = 35;
+
+        if (typeof buildSearchIndex === "function") buildSearchIndex();
+        if (typeof updateDashboard === "function") updateDashboard();
+        if (typeof populateFarmerDropdowns === "function") populateFarmerDropdowns();
+        if (typeof renderHarvestedTable === "function") renderHarvestedTable();
+        if (typeof renderTodayHarvestTable === "function") renderTodayHarvestTable();
+        if (typeof renderFarmerCards === "function") renderFarmerCards(null, true);
+
+        // "Farmer Cards (342) ->" button text kuda update cheyadaniki
+        let totalLands = 0;
+        newFarmers.forEach(f => {
+            totalLands += Array.isArray(f.lands) ? f.lands.length : 0;
+        });
+        const fcEl = document.getElementById("farmerCount");
+        const lcEl = document.getElementById("landCount");
+        if (fcEl) fcEl.innerText = String(newFarmers.length);
+        if (lcEl) lcEl.innerText = String(totalLands);
+
+        document.querySelectorAll("button, a").forEach(el => {
+            const t = (el.textContent || "").trim();
+            if (/^farmer cards\s*\(\d+\)\s*→?$/i.test(t)) {
+                el.textContent = `Farmer Cards (${newFarmers.length}) →`;
+            }
+        });
+    }
+
+    async function replaceClusterInFirebaseAndUI(file, onProg) {
+        if (!file) throw new Error("Excel file select cheyandi.");
+        if (typeof XLSX === "undefined") throw new Error("XLSX library load avaledhu.");
+
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(new Uint8Array(buf), { type: "array" });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { defval: "" });
+        const cMap = parseExcelByCluster(rows);
+        const entries = Array.from(cMap.entries());
+        if (entries.length === 0) throw new Error("Excel lo valid Cluster Name data ledhu.");
+
+        let activeCKey = "";
+        try {
+            const sRaw = sessionStorage.getItem("nbl_active_cluster_session_v1") || localStorage.getItem("nbl_active_cluster_session_v1");
+            if (sRaw) {
+                const sObj = JSON.parse(sRaw);
+                activeCKey = cleanCKey(sObj && sObj.clusterKey);
+            }
+        } catch (_) {}
+
+        let done = 0;
+        for (const [cKey, list] of entries) {
+            const label = (list[0] && list[0].cluster) || cKey;
+            const totalAcres = list.reduce((sum, f) => sum + (f.lands || []).reduce((ls, l) => ls + (parseFloat(l.area) || 0), 0), 0);
+
+            await fetch(`${DB_URL}/cluster_data/${encodeURIComponent(cKey)}/farmers.json`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(list)
+            });
+
+            await fetch(`${DB_URL}/clusters/${encodeURIComponent(cKey)}.json`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    clusterKey: cKey,
+                    cluster: label,
+                    name: label,
+                    farmersCount: list.length,
+                    totalAcres: Number(totalAcres.toFixed(2)),
+                    farmers: list,
+                    updatedAt: new Date().toISOString()
+                })
+            });
+
+            if (activeCKey && activeCKey === cKey) {
+                applyFarmersToPage(list);
+            }
+
+            done++;
+            if (typeof onProg === "function") onProg(done, entries.length, `${cKey} (${list.length} farmers)`);
+        }
+
+        // Active cluster excel lo lekapothe kani first cluster unte dani nundi kuda refresh cheyyadam
+        if (!activeCKey && entries[0]) {
+            applyFarmersToPage(entries[0][1]);
+        }
+
+        return entries.length;
+    }
+
+    document.addEventListener("click", function (e) {
+        const btn = e.target && e.target.closest ? e.target.closest("#cBulkUploadBtn") : null;
+        if (!btn) return;
+
+        // Existing listener tho conflict rakunda capture lo intercept chesi fresh upload run chestham
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        const fileInput = document.getElementById("cBulkExcelInput");
+        const msgEl = document.getElementById("cBulkProgressMsg");
+        if (!fileInput || !fileInput.files || !fileInput.files[0]) {
+            if (msgEl) {
+                msgEl.style.color = "#dc2626";
+                msgEl.textContent = "Munduga Excel file select cheyandi.";
+            }
+            return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = "Uploading...";
+        if (msgEl) {
+            msgEl.style.color = "#0f766e";
+            msgEl.textContent = "Kotha Excel data update chesthondi...";
+        }
+
+        replaceClusterInFirebaseAndUI(fileInput.files[0], (done, tot, info) => {
+            if (msgEl) msgEl.textContent = `Updated ${done}/${tot} clusters (${info})...`;
+        }).then((tot) => {
+            if (msgEl) {
+                msgEl.style.color = "#15803d";
+                msgEl.textContent = `Poorthayindi! ${tot} clusters update ayyayi. Login screen close chesi chudandi.`;
+            }
+            const loginOverlay = document.getElementById("nblClusterLoginScreen");
+            if (loginOverlay) loginOverlay.style.display = "none";
+        }).catch((err) => {
+            if (msgEl) {
+                msgEl.style.color = "#dc2626";
+                msgEl.textContent = err.message || "Upload fail ayyindi.";
+            }
+        }).finally(() => {
+            btn.disabled = false;
+            btn.textContent = "Upload All Clusters (FA + Admin + Kata)";
+        });
+    }, true);
+})();
