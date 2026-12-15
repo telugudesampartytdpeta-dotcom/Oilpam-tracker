@@ -4235,3 +4235,113 @@ function saveNewFarmerLand() {
     start();
   }
 })();
+(function () {
+  function getSlideContainers() {
+    const farmerListEl = document.getElementById("farmerList");
+    const farmerSlide =
+      document.querySelector("#farmerCardsSlide, #farmerSlide, #farmerCardsSection, #farmersSlide, #farmerCardsView, [data-slide='farmer-cards']") ||
+      (farmerListEl ? (farmerListEl.closest("section, .slide, .page, .view, .panel, .tab-pane") || farmerListEl.parentElement) : null);
+
+    let firstInterface = document.querySelector("#firstInterface, #dashboardSlide, #homeSlide, #mainDashboard, [data-slide='first-interface']");
+    if (!firstInterface && farmerSlide && farmerSlide.parentElement) {
+      const siblings = Array.from(farmerSlide.parentElement.children).filter(el => el !== farmerSlide && el.tagName !== "SCRIPT" && el.tagName !== "STYLE");
+      firstInterface = siblings.find(el => el.querySelector("#farmerCount") || /Oil Palm Harvester Tracker/i.test(el.textContent || "")) || siblings[0] || null;
+    }
+
+    return { firstInterface, farmerSlide };
+  }
+
+  function showFarmerCardsSlide() {
+    if (typeof renderFarmerCards === "function") {
+      renderFarmerCards(null, true);
+    }
+    const { firstInterface, farmerSlide } = getSlideContainers();
+    if (firstInterface && firstInterface !== farmerSlide) {
+      firstInterface.classList.remove("active", "open", "show");
+      firstInterface.style.display = "none";
+    }
+    if (farmerSlide) {
+      farmerSlide.classList.add("active", "open", "show");
+      farmerSlide.style.display = "block";
+      farmerSlide.style.transform = "translateX(0)";
+      farmerSlide.style.opacity = "1";
+      farmerSlide.style.visibility = "visible";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  function showFirstInterfaceSlide(scrollToHarvest) {
+    const { firstInterface, farmerSlide } = getSlideContainers();
+    if (farmerSlide) {
+      farmerSlide.classList.remove("active", "open", "show");
+      farmerSlide.style.display = "none";
+    }
+    if (firstInterface && firstInterface !== farmerSlide) {
+      firstInterface.classList.add("active", "open", "show");
+      firstInterface.style.display = "block";
+      firstInterface.style.transform = "translateX(0)";
+      firstInterface.style.opacity = "1";
+      firstInterface.style.visibility = "visible";
+    }
+
+    if (scrollToHarvest) {
+      setTimeout(() => {
+        const harvestTarget =
+          document.querySelector("#harvestEntrySection, #harvestEntry, #harvestingEntry, #harvestForm, #addHarvestSection, [data-section='harvest']") ||
+          Array.from(document.querySelectorAll("h1, h2, h3, h4, .card, section, div")).find(el =>
+            /harvesting entry|harvest entry|add harvest/i.test((el.textContent || "").trim()) && el.offsetHeight > 0 && el.offsetHeight < 900
+          );
+
+        if (harvestTarget) {
+          harvestTarget.scrollIntoView({ behavior: "smooth", block: "start" });
+          const firstInput = harvestTarget.querySelector("input, select, textarea");
+          if (firstInput) firstInput.focus({ preventScroll: true });
+        }
+      }, 100);
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  window.openFarmerCardsSlide = showFarmerCardsSlide;
+  window.backToFirstInterface = showFirstInterfaceSlide;
+
+  // Capture phase: open/close slides cleanly
+  document.addEventListener(
+    "click",
+    function (e) {
+      const btn = e.target.closest("button, a, [role='button']");
+      if (!btn) return;
+      const txt = (btn.textContent || "").trim().toLowerCase();
+
+      if (txt.includes("farmer cards")) {
+        e.preventDefault();
+        e.stopPropagation();
+        showFarmerCardsSlide();
+      } else if (txt.includes("first interface") || txt === "← back" || txt === "back") {
+        e.preventDefault();
+        e.stopPropagation();
+        showFirstInterfaceSlide(false);
+      }
+    },
+    true
+  );
+
+  // Bubble phase: let Harvest button's own onclick fill farmer/land data first, then switch & scroll
+  document.addEventListener(
+    "click",
+    function (e) {
+      const btn = e.target.closest("button, a, [role='button']");
+      if (!btn) return;
+      const txt = (btn.textContent || "").trim().toLowerCase();
+
+      if (txt === "harvest" || txt.endsWith("harvest")) {
+        const insideFarmerList = btn.closest("#farmerList, #farmerCardsSlide, #farmerSlide, #farmerCardsSection");
+        if (insideFarmerList) {
+          setTimeout(() => showFirstInterfaceSlide(true), 50);
+        }
+      }
+    },
+    false
+  );
+})();
