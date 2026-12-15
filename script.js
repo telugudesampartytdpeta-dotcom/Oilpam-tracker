@@ -1,7 +1,24 @@
 // =========================================================
 // OIL PALM HARVESTING & FIELD ACTIVITY MANAGEMENT SYSTEM
-// (OWNER-ID GROUPING + UNIQUE LAND ID + SAP-TO-LAND-CODE LOOKUP)
+// (CLEAN MERGED VERSION: OWNER-ID GROUPING + 1600 SUPPLIER + KATA LIVE LINK + AREA MANAGER + SURVEY NO)
 // =========================================================
+
+const AREA_MANAGER_OPTIONS = [
+    "Ch Govind",
+    "K Jagadeesh",
+    "S K M Azad",
+    "D Prasad",
+    "V K Gogireddy",
+    "S Vikas",
+    "B H Deepak Roy",
+    "P Chaitanya (KVR-TPD)",
+    "P Chaitanya (Vacant-GPM)",
+    "P Sravan",
+    "Venkata reddy",
+    "Fairoz",
+    "Srikanth",
+    "V Bhanu Chandra"
+];
 
 function getTodayStr() {
     const d = new Date();
@@ -27,14 +44,39 @@ function parseLocalDate(dateStr) {
     const str = String(dateStr).trim();
     const parts = str.split("-");
     if (parts.length === 3) {
-        return new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        const y = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10) - 1;
+        const d = parseInt(parts[2], 10);
+        if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+            return new Date(y, m, d);
+        }
     }
-    return new Date(str);
+    const parsed = new Date(str);
+    return isNaN(parsed.getTime()) ? new Date() : parsed;
 }
 
 function normalizeDateStr(dateInput) {
-    if (!dateInput) return getTodayStr();
+    if (dateInput === null || dateInput === undefined || dateInput === "") return getTodayStr();
+    if (typeof dateInput === "number") {
+        if (dateInput > 1000000000) {
+            const dt = new Date(dateInput < 100000000000 ? dateInput * 1000 : dateInput);
+            if (!isNaN(dt.getTime())) {
+                return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+            }
+        }
+        if (dateInput > 30000 && dateInput < 60000) {
+            const excelDate = new Date((dateInput - 25569) * 86400 * 1000);
+            const y = excelDate.getUTCFullYear();
+            const m = String(excelDate.getUTCMonth() + 1).padStart(2, "0");
+            const d = String(excelDate.getUTCDate()).padStart(2, "0");
+            return `${y}-${m}-${d}`;
+        }
+    }
     const str = String(dateInput).trim();
+    if (!str) return getTodayStr();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    if (str.includes("T") && /^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+
     if (!isNaN(str) && Number(str) > 30000 && Number(str) < 60000) {
         const excelDate = new Date((Number(str) - 25569) * 86400 * 1000);
         const y = excelDate.getUTCFullYear();
@@ -42,6 +84,7 @@ function normalizeDateStr(dateInput) {
         const d = String(excelDate.getUTCDate()).padStart(2, "0");
         return `${y}-${m}-${d}`;
     }
+
     if (str.includes("/") || (str.includes("-") && str.split("-")[0].length !== 4)) {
         const parts = str.split(/[\/\-]/);
         if (parts.length === 3) {
@@ -91,6 +134,71 @@ function getLandOldId(land) {
     return String(land.oldLandId || land.old_land_id || land["Old Land ID"] || "").trim();
 }
 
+function getLandSurveyNumber(land, farmer) {
+    if (land && typeof land === "object") {
+        const direct = String(
+            land.surveyNumber ??
+            land.surveyNo ??
+            land.survey_no ??
+            land.survey_number ??
+            land["Survey Number"] ??
+            land["Survey No"] ??
+            land["Survey No."] ??
+            ""
+        ).trim();
+        if (direct) return direct;
+    }
+    if (farmer && typeof farmer === "object") {
+        const fDirect = String(
+            farmer.surveyNumber ??
+            farmer.surveyNo ??
+            farmer.survey_no ??
+            farmer.survey_number ??
+            ""
+        ).trim();
+        if (fDirect) return fDirect;
+    }
+    return "";
+}
+
+function getSelectedAreaManager() {
+    const sel = document.getElementById("harvestAreaManager");
+    if (sel && sel.value && sel.value.trim()) {
+        return sel.value.trim();
+    }
+    return localStorage.getItem("nbl_selected_area_manager") || "V K Gogireddy";
+}
+
+function ensureHarvestAreaManagerDropdown() {
+    const harvestFarmer = document.getElementById("harvestFarmer");
+    if (!harvestFarmer) return;
+    if (document.getElementById("harvestAreaManager")) return;
+
+    const savedAm = localStorage.getItem("nbl_selected_area_manager") || "V K Gogireddy";
+    const wrapper = document.createElement("div");
+    wrapper.id = "harvestAreaManagerWrap";
+    wrapper.style.cssText = "margin: 8px 0 10px 0;";
+
+    const optsHtml = AREA_MANAGER_OPTIONS.map(am => {
+        const selAttr = am === savedAm ? "selected" : "";
+        return `<option value="${escapeHtml(am)}" ${selAttr}>${escapeHtml(am)}</option>`;
+    }).join("");
+
+    wrapper.innerHTML = `
+        <label for="harvestAreaManager" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">Area Manager (CSV Report కోసం)</label>
+        <select id="harvestAreaManager" style="width:100%; box-sizing:border-box; padding:9px 10px; border:1px solid #94a3b8; border-radius:6px; font-size:13px; background:#ffffff; color:#0f172a;">
+            ${optsHtml}
+        </select>
+    `;
+
+    harvestFarmer.insertAdjacentElement("afterend", wrapper);
+
+    const amSelect = document.getElementById("harvestAreaManager");
+    amSelect.addEventListener("change", () => {
+        localStorage.setItem("nbl_selected_area_manager", amSelect.value);
+    });
+}
+
 function normalizeIdToken(val) {
     if (val === null || val === undefined) return "";
     let s = String(val).trim().toLowerCase();
@@ -98,6 +206,38 @@ function normalizeIdToken(val) {
     if (/^\d+\.0+$/.test(s)) s = s.replace(/\.0+$/, "");
     s = s.replace(/\s+/g, "");
     return s;
+}
+
+function clean1600Token(val) {
+    if (val === null || val === undefined || typeof val === "object") return "";
+    const s = String(val).trim().replace(/\.0+$/, "");
+    return /^1600\d+$/.test(s) ? s : "";
+}
+
+function extract1600SupplierId(obj) {
+    if (!obj || typeof obj !== "object") return "";
+    const directKeys = [
+        "supplierId", "suppId", "supplier_id",
+        "supp_id", "supplierCode", "suppCode"
+    ];
+    for (const k of directKeys) {
+        const m = clean1600Token(obj[k]);
+        if (m) return m;
+    }
+    for (const [k, v] of Object.entries(obj)) {
+        if (/land|owner/i.test(k)) continue;
+        const m = clean1600Token(v);
+        if (m) return m;
+    }
+    return "";
+}
+
+function formatShortBunchMetrics(node) {
+    const unripe = Number(node?.unripeBunches ?? node?.unripe ?? 0) || 0;
+    const underipe = Number(node?.underRipeBunches ?? node?.underipe ?? node?.underRipe ?? 0) || 0;
+    const waste = Number(node?.wasteBunches ?? node?.waste ?? 0) || 0;
+    const longSticks = Number(node?.longSticks ?? node?.sticks ?? 0) || 0;
+    return `Unripe: ${unripe} | Underipe: ${underipe} | Waste: ${waste} | Long sticks: ${longSticks}`;
 }
 
 function normalizeOwnerIdKey(val) {
@@ -108,6 +248,15 @@ function normalizeLandIdKey(val) {
     return normalizeIdToken(val);
 }
 
+function cloneShallow(obj) {
+    if (!obj || typeof obj !== "object") return obj;
+    const copy = Object.assign({}, obj);
+    Object.keys(copy).forEach(k => {
+        if (Array.isArray(copy[k])) copy[k] = copy[k].slice();
+    });
+    return copy;
+}
+
 // =========================================================
 // OWNER-ID GROUPING + UNIQUE LAND ID DEDUPLICATION
 // =========================================================
@@ -116,10 +265,20 @@ function mergeUniqueEntries(existingArr, incomingArr, keyFn) {
     const addItem = (item) => {
         if (!item || typeof item !== "object") return;
         const k = keyFn(item);
+        const cloned = cloneShallow(item);
+        if (!k) {
+            map.set(Symbol("anon"), cloned);
+            return;
+        }
         if (!map.has(k)) {
-            map.set(k, Object.assign({}, item));
+            map.set(k, cloned);
         } else {
-            map.set(k, Object.assign({}, map.get(k), item));
+            const prev = map.get(k);
+            const merged = Object.assign({}, prev, cloned);
+            Object.keys(merged).forEach(prop => {
+                if (Array.isArray(merged[prop])) merged[prop] = merged[prop].slice();
+            });
+            map.set(k, merged);
         }
     };
     if (Array.isArray(existingArr)) existingArr.forEach(addItem);
@@ -137,17 +296,22 @@ function getLandUniqueKey(land) {
 }
 
 function mergeLandObjects(baseLand, incLand) {
-    const cur = Object.assign({}, baseLand, {
-        landId: String(baseLand.landId || incLand.landId || "").trim(),
-        oldLandId: getLandOldId(baseLand) || getLandOldId(incLand),
-        history: Array.isArray(baseLand.history) ? [...baseLand.history] : []
+    const b = baseLand && typeof baseLand === "object" ? baseLand : {};
+    const i = incLand && typeof incLand === "object" ? incLand : {};
+    const cur = Object.assign({}, b, {
+        landId: String(b.landId || i.landId || "").trim(),
+        oldLandId: getLandOldId(b) || getLandOldId(i),
+        surveyNumber: getLandSurveyNumber(b) || getLandSurveyNumber(i),
+        history: Array.isArray(b.history) ? b.history.map(cloneShallow) : []
     });
-    if (incLand.cluster && !cur.cluster) cur.cluster = incLand.cluster;
-    if (parseFloat(incLand.area) > 0) cur.area = parseFloat(incLand.area);
-    if (incLand.plantYear && incLand.plantYear !== "N/A") cur.plantYear = incLand.plantYear;
+    if (i.cluster && !cur.cluster) cur.cluster = i.cluster;
+    const incArea = parseFloat(i.area);
+    if (!isNaN(incArea) && incArea > 0) cur.area = incArea;
+    if (i.plantYear && i.plantYear !== "N/A") cur.plantYear = i.plantYear;
+
     cur.history = mergeUniqueEntries(
         cur.history,
-        incLand.history,
+        i.history,
         h => `${normalizeDateStr(h.date)}__${parseFloat(h.tons) || 0}__${parseFloat(h.acres) || 0}__${String(h.weightBridge || "").trim().toLowerCase()}`
     );
     return cur;
@@ -170,9 +334,7 @@ function deduplicateLandsArray(landsArr) {
 
 function getOwnerGroupKey(f) {
     const ownerKey = normalizeOwnerIdKey(f && f.owner);
-    if (ownerKey) {
-        return `owner:${ownerKey}`;
-    }
+    if (ownerKey) return `owner:${ownerKey}`;
     const nameKey = String((f && f.name) || "").trim().toLowerCase().replace(/\s+/g, " ");
     const firstLand = Array.isArray(f && f.lands) && f.lands[0] ? normalizeLandIdKey(f.lands[0].landId) : "";
     if (nameKey && firstLand) return `noowner_name_land:${nameKey}__${firstLand}`;
@@ -189,11 +351,11 @@ function deduplicateFarmersList(list) {
         if (!inc || typeof inc !== "object") return;
         const incName = String(inc.name || "").trim();
         const incOwner = String(inc.owner || "").trim();
-        const incSup = String(inc.supplierId || inc.sap || "").trim();
+        const incSup1600 = extract1600SupplierId(inc);
         const cleanLands = deduplicateLandsArray(inc.lands);
         const hasLands = cleanLands.length > 0;
 
-        if (!incName && !incOwner && !incSup && !hasLands) return;
+        if (!incName && !incOwner && !incSup1600 && !hasLands) return;
 
         const groupKey = getOwnerGroupKey(Object.assign({}, inc, { lands: cleanLands }));
         if (!groupKey) return;
@@ -204,12 +366,12 @@ function deduplicateFarmersList(list) {
             const copy = Object.assign({}, inc, {
                 name: incName || "Unknown Farmer",
                 owner: incOwner,
-                sap: String(inc.sap || incSup || "").trim(),
-                supplierId: String(inc.supplierId || incSup || "").trim(),
+                sap: incSup1600,
+                supplierId: incSup1600,
                 lands: cleanLands,
-                fieldActivities: Array.isArray(inc.fieldActivities) ? [...inc.fieldActivities] : [],
-                generalVisits: Array.isArray(inc.generalVisits) ? [...inc.generalVisits] : [],
-                fertilizerHistory: Array.isArray(inc.fertilizerHistory) ? [...inc.fertilizerHistory] : []
+                fieldActivities: Array.isArray(inc.fieldActivities) ? inc.fieldActivities.map(cloneShallow) : [],
+                generalVisits: Array.isArray(inc.generalVisits) ? inc.generalVisits.map(cloneShallow) : [],
+                fertilizerHistory: Array.isArray(inc.fertilizerHistory) ? inc.fertilizerHistory.map(cloneShallow) : []
             });
             merged.push(copy);
             indexByOwnerKey.set(groupKey, merged.length - 1);
@@ -217,17 +379,16 @@ function deduplicateFarmersList(list) {
         }
 
         const target = merged[foundIdx];
-        if (incName && (!target.name || target.name === "Unknown Farmer")) {
-            target.name = incName;
-        } else if (incName && incName.length > (target.name || "").length) {
+        if (incName && (!target.name || target.name === "Unknown Farmer" || incName.length > (target.name || "").length)) {
             target.name = incName;
         }
         if (incOwner && !target.owner) target.owner = incOwner;
-        if (inc.sap && !target.sap) target.sap = inc.sap;
-        if (inc.supplierId && !target.supplierId) target.supplierId = inc.supplierId;
+        if (incSup1600 && !target.supplierId) target.supplierId = incSup1600;
+        if (incSup1600 && !target.sap) target.sap = incSup1600;
         if (inc.supplier && !target.supplier) target.supplier = inc.supplier;
         if (inc.phone && !target.phone) target.phone = inc.phone;
         if (inc.cluster && !target.cluster) target.cluster = inc.cluster;
+        if (inc.surveyNumber && !target.surveyNumber) target.surveyNumber = inc.surveyNumber;
 
         target.lands = deduplicateLandsArray([...(target.lands || []), ...cleanLands]);
 
@@ -277,19 +438,21 @@ function mergeFarmerRecords(baseList, incomingList) {
 }
 
 // =========================================================
-// SAP ID / SUPPLIER ID / OWNER ID -> OWNER GROUP & LAND CODES
+// 1600... SUPPLIER ID / OWNER ID -> OWNER GROUP & LAND CODES
 // =========================================================
-function getLandCodesBySapId(sapIdInput, farmerList = farmers) {
-    const clean = normalizeIdToken(sapIdInput);
+function getLandCodesBySapId(sapIdInput, farmerList) {
+    const sourceList = Array.isArray(farmerList) ? farmerList : (Array.isArray(globalThis.farmers) ? globalThis.farmers : []);
+    const clean = normalizeIdToken(clean1600Token(sapIdInput) || sapIdInput);
     if (!clean) return [];
 
     const results = [];
-    (Array.isArray(farmerList) ? farmerList : []).forEach((farmer, fIdx) => {
+    sourceList.forEach((farmer, fIdx) => {
         if (!farmer || typeof farmer !== "object") return;
-        const isSapMatch = normalizeIdToken(farmer.sap) === clean || normalizeIdToken(farmer.supplierId) === clean;
+        const sup1600 = extract1600SupplierId(farmer);
+        const isSupMatch = sup1600 && normalizeIdToken(sup1600) === clean;
         const isOwnerMatch = normalizeOwnerIdKey(farmer.owner) === clean;
 
-        if (isSapMatch || isOwnerMatch) {
+        if (isSupMatch || isOwnerMatch) {
             const lands = Array.isArray(farmer.lands) ? farmer.lands : [];
             lands.forEach((land, lIdx) => {
                 results.push({
@@ -297,9 +460,11 @@ function getLandCodesBySapId(sapIdInput, farmerList = farmers) {
                     lIdx,
                     ownerId: farmer.owner || "",
                     farmerName: farmer.name || "Unknown Farmer",
-                    sapId: farmer.sap || farmer.supplierId || "",
+                    sapId: sup1600,
+                    supplierId: sup1600,
                     landId: land.landId || "",
                     oldLandId: getLandOldId(land) || "",
+                    surveyNumber: getLandSurveyNumber(land, farmer) || "",
                     area: parseFloat(land.area) || 0,
                     plantYear: land.plantYear || "N/A",
                     cluster: land.cluster || farmer.cluster || ""
@@ -311,30 +476,34 @@ function getLandCodesBySapId(sapIdInput, farmerList = farmers) {
     return results;
 }
 
-function findOwnerGroupByAnyId(idInput, farmerList = farmers) {
-    const clean = normalizeIdToken(idInput);
+function findOwnerGroupByAnyId(idInput, farmerList) {
+    const sourceList = Array.isArray(farmerList) ? farmerList : (Array.isArray(globalThis.farmers) ? globalThis.farmers : []);
+    const clean = normalizeIdToken(clean1600Token(idInput) || idInput);
     if (!clean) return [];
 
     const matches = [];
-    (Array.isArray(farmerList) ? farmerList : []).forEach((farmer, fIdx) => {
+    sourceList.forEach((farmer, fIdx) => {
         if (!farmer || typeof farmer !== "object") return;
+        const sup1600 = extract1600SupplierId(farmer);
         const isOwnerMatch = normalizeOwnerIdKey(farmer.owner) === clean;
-        const isSapMatch = normalizeIdToken(farmer.sap) === clean || normalizeIdToken(farmer.supplierId) === clean;
+        const isSupMatch = sup1600 && normalizeIdToken(sup1600) === clean;
         const isLandMatch = Array.isArray(farmer.lands) && farmer.lands.some(
             l => normalizeLandIdKey(l.landId) === clean || normalizeLandIdKey(getLandOldId(l)) === clean
         );
 
-        if (isOwnerMatch || isSapMatch || isLandMatch) {
+        if (isOwnerMatch || isSupMatch || isLandMatch) {
             const lands = Array.isArray(farmer.lands) ? farmer.lands : [];
             matches.push({
                 fIdx,
                 ownerId: farmer.owner || "",
                 farmerName: farmer.name || "Unknown Farmer",
-                sapId: farmer.sap || farmer.supplierId || "",
+                sapId: sup1600,
+                supplierId: sup1600,
                 cluster: farmer.cluster || "",
                 landCodes: lands.map(l => ({
                     landId: l.landId || "",
                     oldLandId: getLandOldId(l) || "",
+                    surveyNumber: getLandSurveyNumber(l, farmer) || "",
                     area: parseFloat(l.area) || 0,
                     plantYear: l.plantYear || "N/A"
                 }))
@@ -357,7 +526,9 @@ try {
 let currentFAName = localStorage.getItem("nbl_current_fa_name") || "";
 
 function cleanupDuplicates() {
-    farmers = deduplicateFarmersList(farmers);
+    const cleaned = deduplicateFarmersList(farmers);
+    farmers.length = 0;
+    cleaned.forEach(f => farmers.push(f));
 }
 
 let farmerSearchMap = new Map();
@@ -365,9 +536,10 @@ let farmerSearchMap = new Map();
 function buildSearchIndex() {
     farmerSearchMap.clear();
     farmers.forEach((farmer, idx) => {
-        const landIds = (farmer.lands || []).map(l => `${l.plantYear || ""} ${l.landId || ""} ${getLandOldId(l)}`).join(" ");
+        const sup1600 = extract1600SupplierId(farmer);
+        const landIds = (farmer.lands || []).map(l => `${l.plantYear || ""} ${l.landId || ""} ${getLandOldId(l)} ${getLandSurveyNumber(l, farmer)}`).join(" ");
         const actStr = (farmer.fieldActivities || []).map(a => `${a.faName || ""} ${a.activity || ""} ${a.landId || ""} ${a.oldLandId || ""} ${a.supplierName || ""} ${a.notes || ""}`).join(" ");
-        const key = `${farmer.name || ""} ${farmer.owner || ""} ${farmer.sap || ""} ${farmer.phone || ""} ${farmer.supplierId || ""} ${farmer.supplier || ""} ${farmer.cluster || ""} ${landIds} ${actStr}`.toLowerCase();
+        const key = `${farmer.name || ""} ${farmer.owner || ""} ${sup1600} ${farmer.phone || ""} ${farmer.supplier || ""} ${farmer.cluster || ""} ${farmer.surveyNumber || ""} ${landIds} ${actStr}`.toLowerCase();
         farmerSearchMap.set(idx, key);
     });
 }
@@ -393,7 +565,7 @@ function saveData() {
     populateFarmerDropdowns();
     renderHarvestedTable();
     renderTodayHarvestTable();
-    renderFarmerCards();
+    renderFarmerCards(lastFilteredListRef, false);
 
     if (typeof window.__nblScheduleCloudPush === "function") {
         clearTimeout(saveCloudTimer);
@@ -413,7 +585,7 @@ function updateDashboard() {
                     land.history.forEach(h => {
                         const t = parseFloat(h.tons) || 0;
                         totalTonsSum += t;
-                        if (h.date === todayStr) {
+                        if (normalizeDateStr(h.date) === todayStr) {
                             todayHarvestCount++;
                             todayTonsSum += t;
                         }
@@ -431,6 +603,7 @@ function updateDashboard() {
 }
 
 function populateFarmerDropdowns() {
+    ensureHarvestAreaManagerDropdown();
     const harvestFarmer = document.getElementById("harvestFarmer");
     if (!harvestFarmer) return;
     const currentHarvestVal = harvestFarmer.value;
@@ -441,16 +614,18 @@ function populateFarmerDropdowns() {
         parts.push(`<option value="${idx}">${displayId} - ${escapeHtml(farmer.name)} (${landsCount} Lands)</option>`);
     });
     harvestFarmer.innerHTML = parts.join("");
-    if (currentHarvestVal !== "" && Number(currentHarvestVal) < farmers.length) {
+    if (currentHarvestVal !== "" && Number(currentHarvestVal) >= 0 && Number(currentHarvestVal) < farmers.length) {
         harvestFarmer.value = currentHarvestVal;
     }
 }
 
 // =========================================================
-// FAST PAGINATED CARD RENDERING (OWNER-ID GROUPED)
+// FAST PAGINATED CARD RENDERING (OWNER-ID GROUPED + SURVEY NO)
 // =========================================================
 let currentRenderedLimit = 35;
 let lastFilteredListRef = null;
+let cachedSortedIndexed = null;
+let cachedListSourceRef = null;
 
 function buildSingleFarmerCardHtml(farmer, fIdx) {
     const safePhone = escapeHtml(farmer.phone || "");
@@ -458,6 +633,8 @@ function buildSingleFarmerCardHtml(farmer, fIdx) {
         ? `<a href="tel:${safePhone}" style="color:#0d6efd; text-decoration:none; font-weight:600;">📞 ${safePhone}</a>`
         : '<span style="color:#adb5bd;">N/A</span>';
     const actCount = farmer.fieldActivities ? farmer.fieldActivities.length : 0;
+    const sup1600 = extract1600SupplierId(farmer) || "N/A";
+    const farmerSurveyNo = getLandSurveyNumber(null, farmer);
 
     let landsHtml = "";
     if (farmer.lands && farmer.lands.length > 0) {
@@ -468,11 +645,13 @@ function buildSingleFarmerCardHtml(farmer, fIdx) {
                 ? `<span style="color:#16a34a; font-weight:700; margin-right:4px;">🌱 [${escapeHtml(land.plantYear)}]</span>`
                 : "";
             const oldLandVal = getLandOldId(land);
+            const surveyVal = getLandSurveyNumber(land, farmer) || "N/A";
             landsHtml += `
             <div style="background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #10b981; padding:10px 12px; margin-top:8px; border-radius:6px; font-size:12px;">
                 <div>
                     <strong style="color:#0f172a;">${plantYearDisplay}Land ID: <span style="color:#2563eb;">${escapeHtml(land.landId)}</span></strong>
                     <span style="color:#64748b; margin-left:8px;">(${escapeHtml(land.area)} Acres)</span>
+                    <div style="color:#475569; font-size:11.5px; margin-top:3px;"><strong>Survey No:</strong> <span style="color:#1d4ed8; font-weight:700;">${escapeHtml(surveyVal)}</span></div>
                     <div style="color:#475569; font-size:11.5px; margin-top:3px;"><strong>Old Land ID:</strong> <span style="color:#0f766e; font-weight:600;">${escapeHtml(oldLandVal || "N/A")}</span></div>
                     <div style="color:#059669; font-size:11px; margin-top:3px;">Harvests: ${historyCount} records</div>
                 </div>
@@ -483,7 +662,7 @@ function buildSingleFarmerCardHtml(farmer, fIdx) {
             </div>`;
         });
     } else {
-        landsHtml = `<div style="font-size:12px; color:#94a3b8; font-style:italic; padding:4px 0 8px 0;">(ఈ Owner ID గ్రూప్‌కు భూమి వివరాలు లేవు)</div>`;
+        landsHtml = `<div style="font-size:12px; color:#94a3b8; font-style:italic; padding:4px 0 8px 0;">(ఈ Owner ID గ్రూప్‌కు భూమి వివరాలు లేవు)${farmerSurveyNo ? `<br><strong>Survey No:</strong> ${escapeHtml(farmerSurveyNo)}` : ""}</div>`;
     }
 
     return `
@@ -498,7 +677,7 @@ function buildSingleFarmerCardHtml(farmer, fIdx) {
             <div style="background:#f8fafc; padding:10px 12px; border-radius:8px; font-size:12px; color:#475569; margin-bottom:12px;">
                 <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
                     <div><strong>Phone:</strong> ${phoneDisplay}</div>
-                    <div><strong>Supplier / SAP ID:</strong> ${escapeHtml(farmer.supplierId || farmer.sap || "N/A")}</div>
+                    <div><strong>Supplier ID (1600):</strong> ${escapeHtml(sup1600)}</div>
                 </div>
                 <div><strong>Supplier Name:</strong> ${escapeHtml(farmer.supplier || "N/A")}</div>
             </div>
@@ -518,36 +697,37 @@ function renderFarmerCards(filteredData = null, resetLimit = true) {
     if (resetLimit) currentRenderedLimit = 35;
     lastFilteredListRef = filteredData;
 
-    const baseArr = deduplicateFarmersList(filteredData ? filteredData : farmers);
-    if (!baseArr || baseArr.length === 0) {
+    const sourceArr = Array.isArray(filteredData) ? filteredData : farmers;
+    if (!sourceArr || sourceArr.length === 0) {
+        cachedSortedIndexed = [];
+        cachedListSourceRef = sourceArr;
         list.innerHTML = `<div style="text-align:center; color:#888; padding:30px; background:#fff; border-radius:10px; border:1px dashed #ccc;">రైతు వివరాలు ఏమీ లేవు.</div>`;
         return;
     }
 
-    const indexByGroupKey = new Map();
-    farmers.forEach((item, idx) => {
-        const gk = getOwnerGroupKey(item);
-        if (gk && !indexByGroupKey.has(gk)) indexByGroupKey.set(gk, idx);
-    });
+    if (resetLimit || cachedListSourceRef !== sourceArr || !cachedSortedIndexed) {
+        const indexByGroupKey = new Map();
+        farmers.forEach((item, idx) => {
+            const gk = getOwnerGroupKey(item);
+            if (gk && !indexByGroupKey.has(gk)) indexByGroupKey.set(gk, idx);
+        });
 
-    const indexed = baseArr.map(f => {
-        const gk = getOwnerGroupKey(f);
-        let matchIdx = gk && indexByGroupKey.has(gk) ? indexByGroupKey.get(gk) : farmers.indexOf(f);
-        if (matchIdx < 0) {
-            farmers.push(f);
-            matchIdx = farmers.length - 1;
-            if (gk) indexByGroupKey.set(gk, matchIdx);
-        }
-        return { farmer: f, fIdx: matchIdx };
-    });
+        const indexed = sourceArr.map(f => {
+            const gk = getOwnerGroupKey(f);
+            const matchIdx = gk && indexByGroupKey.has(gk) ? indexByGroupKey.get(gk) : farmers.indexOf(f);
+            return { farmer: f, fIdx: matchIdx };
+        }).filter(entry => entry.fIdx >= 0);
 
-    indexed.sort((a, b) => (a.farmer.name || "").trim().toLowerCase().localeCompare((b.farmer.name || "").trim().toLowerCase()));
+        indexed.sort((a, b) => (a.farmer.name || "").trim().toLowerCase().localeCompare((b.farmer.name || "").trim().toLowerCase()));
+        cachedSortedIndexed = indexed;
+        cachedListSourceRef = sourceArr;
+    }
 
-    const visible = indexed.slice(0, currentRenderedLimit);
+    const visible = cachedSortedIndexed.slice(0, currentRenderedLimit);
     const htmlChunks = visible.map(item => buildSingleFarmerCardHtml(item.farmer, item.fIdx));
 
-    if (indexed.length > currentRenderedLimit) {
-        const remaining = indexed.length - currentRenderedLimit;
+    if (cachedSortedIndexed.length > currentRenderedLimit) {
+        const remaining = cachedSortedIndexed.length - currentRenderedLimit;
         htmlChunks.push(`
             <div style="text-align:center; margin:14px 0 24px;">
                 <button type="button" onclick="loadMoreFarmerCards()" style="background:#0f766e; color:#fff; border:none; padding:11px 22px; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,0.15);">
@@ -694,7 +874,7 @@ function viewFieldActivities(fIdx) {
     const defaultLandId = firstLand ? firstLand.landId : "";
     const defaultOldLandId = firstLand ? getLandOldId(firstLand) : "";
     const defaultSupplierName = farmer.supplier || "";
-    const defaultSupplierCode = farmer.supplierId || farmer.sap || "";
+    const defaultSupplierCode = extract1600SupplierId(farmer);
 
     const radioListHtml = FIELD_ACTIVITY_OPTIONS.map((opt, idx) => `
         <label style="display:flex; align-items:center; gap:14px; padding:11px 14px; cursor:pointer; font-size:15px; color:#1f2937; background:#ffffff; border-bottom:1px solid #f3f4f6;">
@@ -879,8 +1059,8 @@ function viewFieldActivities(fIdx) {
             <div id="rejectedFfbBox" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:14px; display:none; flex-direction:column; gap:10px;">
                 <div style="font-size:15px; font-weight:700; color:#0f766e;">Rejected Bunches Feedback</div>
                 <div>
-                    <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">8. Supplier ID *</label>
-                    <input type="text" id="rfSupplierId" value="${escapeHtml(defaultSupplierCode)}" placeholder="Please enter at least 10 characters" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+                    <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">8. Supplier ID (1600...) *</label>
+                    <input type="text" id="rfSupplierId" value="${escapeHtml(defaultSupplierCode)}" placeholder="1600..." style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
                 </div>
                 <div>
                     <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">9. Supplier Name *</label>
@@ -1031,8 +1211,8 @@ function viewFieldActivities(fIdx) {
                     <input type="text" id="gvActFarmerName" value="${escapeHtml(farmer.name || "")}" placeholder="Enter your answer" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
                 </div>
                 <div>
-                    <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">9. Farmer Supplier code (Ex: 1600002233) *</label>
-                    <input type="text" id="gvActSupplierCode" value="${escapeHtml(defaultSupplierCode)}" placeholder="Please enter at least 10 characters" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+                    <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">9. Farmer Supplier code (1600...) *</label>
+                    <input type="text" id="gvActSupplierCode" value="${escapeHtml(defaultSupplierCode)}" placeholder="1600..." style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
                 </div>
                 <div>
                     <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">10. Farmer owner code (Ex: 1300001122) *</label>
@@ -1117,8 +1297,8 @@ function viewFieldActivities(fIdx) {
                     <input type="text" id="ofSupplierName" value="${escapeHtml(defaultSupplierName)}" placeholder="Enter your answer" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
                 </div>
                 <div>
-                    <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">9. Supplier Code *</label>
-                    <input type="text" id="ofSupplierCode" value="${escapeHtml(defaultSupplierCode)}" placeholder="Please enter at least 10 characters" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+                    <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">9. Supplier Code (1600...) *</label>
+                    <input type="text" id="ofSupplierCode" value="${escapeHtml(defaultSupplierCode)}" placeholder="1600..." style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
                 </div>
                 <div>
                     <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">10. Border company *</label>
@@ -1170,7 +1350,7 @@ function viewFieldActivities(fIdx) {
 
 function renderFAList(fIdx) {
     const listDiv = document.getElementById("faList");
-    if (!listDiv) return;
+    if (!listDiv || !farmers[fIdx]) return;
     const activities = farmers[fIdx].fieldActivities || [];
     if (activities.length === 0) {
         listDiv.innerHTML = `<div style="text-align:center; color:#9ca3af; padding:10px; font-size:13px;">ఇంకా యాక్టివిటీ రికార్డులు లేవు.</div>`;
@@ -1190,7 +1370,7 @@ function renderFAList(fIdx) {
         } else if (act.activity === "Harvesting") {
             extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Owner Code:</strong> ${escapeHtml(act.ownerId || "-")} | <strong>Land ID:</strong> ${escapeHtml(act.landId || "-")}${oldIdTag}<br><strong>Harvest Acres:</strong> ${escapeHtml(act.extentAcres || "-")} | <strong>Est. FFB Tons:</strong> ${escapeHtml(act.estTons || "-")} T<br><strong>Quality:</strong> ${escapeHtml(act.quality || "-")} | <strong>Loose Fruit:</strong> ${escapeHtml(act.looseObserved || "-")}${act.looseTypes && act.looseTypes.length ? `<br><strong>Collection Type:</strong> ${escapeHtml(act.looseTypes.join(", "))}` : ""}${act.nextHarvestDate ? `<br><strong>Next Harvest Date:</strong> ${escapeHtml(act.nextHarvestDate)}` : ""}</div>`;
         } else if (act.activity === "Rejected FFB Feedback") {
-            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Supplier ID:</strong> ${escapeHtml(act.supplierCode || "-")} | <strong>Supplier Name:</strong> ${escapeHtml(act.supplierName || "-")} | <strong>Rejected Bunches:</strong> ${escapeHtml(act.rejectedCount || "-")}<br><strong>Discussion Type:</strong> ${escapeHtml(act.discussionType || "-")}${act.discussedWith && act.discussedWith.length ? `<br><strong>Discussed With:</strong> ${escapeHtml(act.discussedWith.join(", "))}` : ""}${act.discussionPoints && act.discussionPoints.length ? `<br><strong>Points:</strong> ${escapeHtml(act.discussionPoints.join(", "))}` : ""}${act.farmerResponse ? `<br><strong>Farmer Response:</strong> ${escapeHtml(act.farmerResponse)}` : ""}</div>`;
+            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Supplier ID (1600):</strong> ${escapeHtml(act.supplierCode || "-")} | <strong>Supplier Name:</strong> ${escapeHtml(act.supplierName || "-")} | <strong>Rejected Bunches:</strong> ${escapeHtml(act.rejectedCount || "-")}<br><strong>Discussion Type:</strong> ${escapeHtml(act.discussionType || "-")}${act.discussedWith && act.discussedWith.length ? `<br><strong>Discussed With:</strong> ${escapeHtml(act.discussedWith.join(", "))}` : ""}${act.discussionPoints && act.discussionPoints.length ? `<br><strong>Points:</strong> ${escapeHtml(act.discussionPoints.join(", "))}` : ""}${act.farmerResponse ? `<br><strong>Farmer Response:</strong> ${escapeHtml(act.farmerResponse)}` : ""}</div>`;
         } else if (act.activity === "Weighbrige visit") {
             extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Weigh bridge:</strong> ${escapeHtml(act.weighBridge || "-")}${act.wbPurposes && act.wbPurposes.length ? `<br><strong>Purpose:</strong> ${escapeHtml(act.wbPurposes.join(", "))}` : ""}</div>`;
         } else if (act.activity === "Yielding Gardens Management") {
@@ -1210,7 +1390,7 @@ function renderFAList(fIdx) {
             }
             extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Owner Code:</strong> ${escapeHtml(act.ownerId || "-")} | <strong>Land ID:</strong> ${escapeHtml(act.landId || "-")}${oldIdTag} | <strong>Extent:</strong> ${escapeHtml(act.extentAcres || "-")} Ac<br><strong>Crop Management:</strong> ${escapeHtml(act.cropMgmt || "-")}${subInfo}</div>`;
         } else if (act.activity === "Farmer general visit") {
-            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Supplier Code:</strong> ${escapeHtml(act.supplierCode || "-")} | <strong>Owner Code:</strong> ${escapeHtml(act.ownerId || "-")}<br><strong>Purpose of Visit:</strong> ${escapeHtml(act.visitPurposeText || "-")}</div>`;
+            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Supplier Code (1600):</strong> ${escapeHtml(act.supplierCode || "-")} | <strong>Owner Code:</strong> ${escapeHtml(act.ownerId || "-")}<br><strong>Purpose of Visit:</strong> ${escapeHtml(act.visitPurposeText || "-")}</div>`;
         } else if (act.activity === "Farmer services (docs)") {
             extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Farmer Code:</strong> ${escapeHtml(act.ownerId || act.supplierCode || "-")} | <strong>Document Collected:</strong> ${escapeHtml(act.docCollected || "-")}</div>`;
         } else if (act.activity === "VHA/HO/Other dept work") {
@@ -1220,7 +1400,7 @@ function renderFAList(fIdx) {
         } else if (act.activity === "Samples Collection") {
             extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Land ID:</strong> ${escapeHtml(act.landId || "-")}${oldIdTag} | <strong>Owner ID:</strong> ${escapeHtml(act.ownerId || "-")} | <strong>Sample Type:</strong> ${escapeHtml(act.sampleType || "-")}</div>`;
         } else if (act.activity === "Outgoing FFB Tracking") {
-            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Supplier Name:</strong> ${escapeHtml(act.supplierName || "-")} | <strong>Supplier Code:</strong> ${escapeHtml(act.supplierCode || "-")}<br><strong>Border Company:</strong> ${escapeHtml(act.borderCompany || "-")} | <strong>FFB Returned / Supplied:</strong> ${escapeHtml(act.ffbReturnedSupplied || "-")}</div>`;
+            extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Supplier Name:</strong> ${escapeHtml(act.supplierName || "-")} | <strong>Supplier Code (1600):</strong> ${escapeHtml(act.supplierCode || "-")}<br><strong>Border Company:</strong> ${escapeHtml(act.borderCompany || "-")} | <strong>FFB Returned / Supplied:</strong> ${escapeHtml(act.ffbReturnedSupplied || "-")}</div>`;
         } else if (act.activity === "Garden / Field Survey") {
             extraDetails = `<div style="font-size:12px; color:#0f766e; margin-top:4px;"><strong>Type of Survey:</strong> ${escapeHtml(act.surveyType || "-")}</div>`;
         }
@@ -1243,6 +1423,7 @@ function renderFAList(fIdx) {
 }
 
 function saveFieldActivity(fIdx) {
+    if (!farmers[fIdx]) return;
     const date = normalizeDateStr(document.getElementById("faDate").value);
     const faStaffEl = document.getElementById("faStaffName");
     const faName = faStaffEl ? faStaffEl.value.trim() : currentFAName;
@@ -1259,7 +1440,12 @@ function saveFieldActivity(fIdx) {
     const timeOut = document.getElementById("faTimeOut").value.trim();
     const runningKms = document.getElementById("faRunningKms").value.trim();
 
-    const firstLand = (farmers[fIdx] && farmers[fIdx].lands && farmers[fIdx].lands.length > 0) ? farmers[fIdx].lands[0] : null;
+    if (!date || !activity) {
+        alert("తేదీ మరియు యాక్టివిటీ ఎంచుకోండి!");
+        return;
+    }
+
+    const firstLand = (farmers[fIdx].lands && farmers[fIdx].lands.length > 0) ? farmers[fIdx].lands[0] : null;
     const fallbackOldLandId = firstLand ? getLandOldId(firstLand) : "";
 
     const record = {
@@ -1333,8 +1519,8 @@ function saveFieldActivity(fIdx) {
         record.totalLand = document.getElementById("peTotalLand").value.trim();
         record.proposedLand = document.getElementById("peProposedLand").value.trim();
         record.purposes = Array.from(document.querySelectorAll("input[name='faPurposeCb']:checked")).map(cb => cb.value);
-        if (peName) farmers[fIdx].name = peName;
-        if (peMobile) farmers[fIdx].phone = peMobile;
+        if (peName && (!farmers[fIdx].name || farmers[fIdx].name === "Unknown Farmer")) farmers[fIdx].name = peName;
+        if (peMobile && !farmers[fIdx].phone) farmers[fIdx].phone = peMobile;
     } else if (activity === "Grounding Followup") {
         const grName = document.getElementById("grOwnerName").value.trim();
         record.ownerId = document.getElementById("grOwnerId").value.trim();
@@ -1342,7 +1528,7 @@ function saveFieldActivity(fIdx) {
         record.saplingsCount = document.getElementById("grSaplingsCount").value.trim();
         const gpSel = document.querySelector("input[name='grPurposeRadio']:checked");
         record.groundingPurpose = gpSel ? gpSel.value : "";
-        if (grName) farmers[fIdx].name = grName;
+        if (grName && (!farmers[fIdx].name || farmers[fIdx].name === "Unknown Farmer")) farmers[fIdx].name = grName;
     } else if (activity === "Young Gardens Management") {
         const ygName = document.getElementById("ygOwnerName").value.trim();
         record.ownerId = document.getElementById("ygOwnerId").value.trim();
@@ -1355,7 +1541,7 @@ function saveFieldActivity(fIdx) {
         record.basin = (document.querySelector("input[name='ygBasinRadio']:checked") || {}).value || "";
         record.ablation = (document.querySelector("input[name='ygAblationRadio']:checked") || {}).value || "";
         record.observations = Array.from(document.querySelectorAll("input[name='ygObsCb']:checked")).map(cb => cb.value);
-        if (ygName) farmers[fIdx].name = ygName;
+        if (ygName && (!farmers[fIdx].name || farmers[fIdx].name === "Unknown Farmer")) farmers[fIdx].name = ygName;
     } else if (activity === "Harvesting") {
         record.ownerId = document.getElementById("hvOwnerCode").value.trim();
         record.landId = document.getElementById("hvLandId").value.trim();
@@ -1367,7 +1553,7 @@ function saveFieldActivity(fIdx) {
         record.looseTypes = Array.from(document.querySelectorAll("input[name='hvLooseTypeCb']:checked")).map(cb => cb.value);
         record.nextHarvestDate = document.getElementById("hvNextDate").value;
     } else if (activity === "Rejected FFB Feedback") {
-        record.supplierCode = document.getElementById("rfSupplierId").value.trim();
+        record.supplierCode = clean1600Token(document.getElementById("rfSupplierId").value.trim());
         record.supplierName = document.getElementById("rfSupplierName").value.trim();
         record.rejectedCount = document.getElementById("rfBunchesCount").value.trim();
         record.discussionType = (document.querySelector("input[name='rfDiscTypeRadio']:checked") || {}).value || "";
@@ -1380,8 +1566,8 @@ function saveFieldActivity(fIdx) {
         }
         record.discussionPoints = pts;
         record.farmerResponse = document.getElementById("rfFarmerResponse").value.trim();
-        if (record.supplierName) farmers[fIdx].supplier = record.supplierName;
-        if (record.supplierCode) farmers[fIdx].supplierId = record.supplierCode;
+        if (record.supplierName && !farmers[fIdx].supplier) farmers[fIdx].supplier = record.supplierName;
+        if (record.supplierCode && !farmers[fIdx].supplierId) farmers[fIdx].supplierId = record.supplierCode;
     } else if (activity === "Weighbrige visit") {
         record.weighBridge = document.getElementById("wbNameSelect").value;
         record.wbPurposes = Array.from(document.querySelectorAll("input[name='wbPurposeCb']:checked")).map(cb => cb.value);
@@ -1414,20 +1600,20 @@ function saveFieldActivity(fIdx) {
         }
     } else if (activity === "Farmer general visit") {
         const gvName = document.getElementById("gvActFarmerName").value.trim();
-        record.supplierCode = document.getElementById("gvActSupplierCode").value.trim();
+        record.supplierCode = clean1600Token(document.getElementById("gvActSupplierCode").value.trim());
         record.ownerId = document.getElementById("gvActOwnerCode").value.trim();
         record.visitPurposeText = document.getElementById("gvActPurpose").value.trim();
-        if (gvName) farmers[fIdx].name = gvName;
-        if (record.supplierCode) farmers[fIdx].supplierId = record.supplierCode;
+        if (gvName && (!farmers[fIdx].name || farmers[fIdx].name === "Unknown Farmer")) farmers[fIdx].name = gvName;
+        if (record.supplierCode && !farmers[fIdx].supplierId) farmers[fIdx].supplierId = record.supplierCode;
         if (record.ownerId && !farmers[fIdx].owner) farmers[fIdx].owner = record.ownerId;
     } else if (activity === "Farmer services (docs)") {
-        const fdCode = document.getElementById("fdCode").value.trim();
+        const fdRaw = document.getElementById("fdCode").value.trim();
         const fdName = document.getElementById("fdFarmerName").value.trim();
-        record.ownerId = fdCode;
+        record.ownerId = fdRaw;
         const docSel = (document.querySelector("input[name='fdDocRadio']:checked") || {}).value || "";
         const fdOther = document.getElementById("fdDocOther").value.trim();
         record.docCollected = (docSel === "Other" && fdOther) ? `Other: ${fdOther}` : docSel;
-        if (fdName) farmers[fIdx].name = fdName;
+        if (fdName && (!farmers[fIdx].name || farmers[fIdx].name === "Unknown Farmer")) farmers[fIdx].name = fdName;
     } else if (activity === "VHA/HO/Other dept work") {
         const dwSel = (document.querySelector("input[name='dwPurposeRadio']:checked") || {}).value || "";
         const dwOther = document.getElementById("dwPurposeOther").value.trim();
@@ -1444,11 +1630,11 @@ function saveFieldActivity(fIdx) {
         record.sampleType = (document.querySelector("input[name='scTypeRadio']:checked") || {}).value || "";
     } else if (activity === "Outgoing FFB Tracking") {
         record.supplierName = document.getElementById("ofSupplierName").value.trim();
-        record.supplierCode = document.getElementById("ofSupplierCode").value.trim();
+        record.supplierCode = clean1600Token(document.getElementById("ofSupplierCode").value.trim());
         record.borderCompany = (document.querySelector("input[name='ofBorderCompanyRadio']:checked") || {}).value || "";
         record.ffbReturnedSupplied = (document.querySelector("input[name='ofFfbStatusRadio']:checked") || {}).value || "";
-        if (record.supplierName) farmers[fIdx].supplier = record.supplierName;
-        if (record.supplierCode) farmers[fIdx].supplierId = record.supplierCode;
+        if (record.supplierName && !farmers[fIdx].supplier) farmers[fIdx].supplier = record.supplierName;
+        if (record.supplierCode && !farmers[fIdx].supplierId) farmers[fIdx].supplierId = record.supplierCode;
     } else if (activity === "Garden / Field Survey") {
         record.surveyType = (document.querySelector("input[name='svTypeRadio']:checked") || {}).value || "";
     }
@@ -1458,11 +1644,6 @@ function saveFieldActivity(fIdx) {
         if (matchedLand && !matchedLand.oldLandId) {
             matchedLand.oldLandId = record.oldLandId;
         }
-    }
-
-    if (!date || !activity) {
-        alert("తేదీ మరియు యాక్టివిటీ ఎంచుకోండి!");
-        return;
     }
 
     if (!farmers[fIdx].fieldActivities) farmers[fIdx].fieldActivities = [];
@@ -1476,6 +1657,7 @@ function saveFieldActivity(fIdx) {
 }
 
 function deleteFieldActivity(fIdx, aIdx) {
+    if (!farmers[fIdx] || !Array.isArray(farmers[fIdx].fieldActivities)) return;
     if (confirm("ఈ యాక్టివిటీ రికార్డును తొలగించాలా?")) {
         farmers[fIdx].fieldActivities.splice(aIdx, 1);
         saveData();
@@ -1639,7 +1821,7 @@ function getMonthGardenStatusList(monthStr = null) {
                 const isEntered = matchedActs.length > 0 || (farmer.lands.length === 1 && (farmerVisitsInMonth.length > 0 || farmerFertInMonth.length > 0));
                 const actNames = [...new Set(matchedActs.map(a => a.activity))].join(", ");
                 const faNames = [...new Set(matchedActs.map(a => a.faName).filter(Boolean))].join(", ");
-                const lastDate = matchedActs.length > 0 ? matchedActs[0].date : "-";
+                const lastDate = matchedActs.length > 0 ? normalizeDateStr(matchedActs[0].date) : "-";
 
                 statusList.push({
                     month: targetMonth,
@@ -1672,7 +1854,7 @@ function getMonthGardenStatusList(monthStr = null) {
                 activitiesCount: farmerActsInMonth.length,
                 activitiesList: [...new Set(farmerActsInMonth.map(a => a.activity))].join(", ") || "-",
                 faName: [...new Set(farmerActsInMonth.map(a => a.faName).filter(Boolean))].join(", ") || currentFAName || "-",
-                lastDate: farmerActsInMonth.length > 0 ? farmerActsInMonth[0].date : "-"
+                lastDate: farmerActsInMonth.length > 0 ? normalizeDateStr(farmerActsInMonth[0].date) : "-"
             });
         }
     });
@@ -1973,7 +2155,7 @@ function viewGeneralVisits(fIdx) {
 
 function renderGVList(fIdx) {
     const listDiv = document.getElementById("gvList");
-    if (!listDiv) return;
+    if (!listDiv || !farmers[fIdx]) return;
     const visits = farmers[fIdx].generalVisits || [];
     if (visits.length === 0) {
         listDiv.innerHTML = `<div style="text-align:center; color:#888; padding:10px;">విజిట్ రికార్డులు లేవు.</div>`;
@@ -1994,6 +2176,7 @@ function renderGVList(fIdx) {
 }
 
 function saveGeneralVisit(fIdx) {
+    if (!farmers[fIdx]) return;
     const date = document.getElementById("gvDate").value;
     const officer = document.getElementById("gvOfficer").value.trim();
     const notes = document.getElementById("gvNotes").value.trim();
@@ -2002,7 +2185,7 @@ function saveGeneralVisit(fIdx) {
         return;
     }
     if (!farmers[fIdx].generalVisits) farmers[fIdx].generalVisits = [];
-    farmers[fIdx].generalVisits.unshift({ date, officer, notes });
+    farmers[fIdx].generalVisits.unshift({ date: normalizeDateStr(date), officer, notes });
     saveData();
     renderGVList(fIdx);
     document.getElementById("gvNotes").value = "";
@@ -2010,6 +2193,7 @@ function saveGeneralVisit(fIdx) {
 }
 
 function deleteGV(fIdx, vIdx) {
+    if (!farmers[fIdx] || !Array.isArray(farmers[fIdx].generalVisits)) return;
     if (confirm("ఈ విజిట్ రికార్డును తొలగించాలా?")) {
         farmers[fIdx].generalVisits.splice(vIdx, 1);
         saveData();
@@ -2063,7 +2247,7 @@ function viewFertilizers(fIdx) {
 
 function renderFertList(fIdx) {
     const listDiv = document.getElementById("fertList");
-    if (!listDiv) return;
+    if (!listDiv || !farmers[fIdx]) return;
     const ferts = farmers[fIdx].fertilizerHistory || [];
     if (ferts.length === 0) {
         listDiv.innerHTML = `<div style="text-align:center; color:#888; padding:10px;">ఎరువుల రికార్డులు లేవు.</div>`;
@@ -2084,6 +2268,7 @@ function renderFertList(fIdx) {
 }
 
 function saveFertilizer(fIdx) {
+    if (!farmers[fIdx]) return;
     const date = document.getElementById("ftDate").value;
     const type = document.getElementById("ftType").value.trim();
     const qty = parseFloat(document.getElementById("ftQty").value) || 0;
@@ -2092,7 +2277,7 @@ function saveFertilizer(fIdx) {
         return;
     }
     if (!farmers[fIdx].fertilizerHistory) farmers[fIdx].fertilizerHistory = [];
-    farmers[fIdx].fertilizerHistory.unshift({ date, type, qty });
+    farmers[fIdx].fertilizerHistory.unshift({ date: normalizeDateStr(date), type, qty });
     saveData();
     renderFertList(fIdx);
     document.getElementById("ftType").value = "";
@@ -2101,6 +2286,7 @@ function saveFertilizer(fIdx) {
 }
 
 function deleteFertilizer(fIdx, ftIdx) {
+    if (!farmers[fIdx] || !Array.isArray(farmers[fIdx].fertilizerHistory)) return;
     if (confirm("ఈ ఎరువు రికార్డును తొలగించాలా?")) {
         farmers[fIdx].fertilizerHistory.splice(ftIdx, 1);
         saveData();
@@ -2160,7 +2346,8 @@ function renderHarvestedTable() {
 
     harvestItems.sort((a, b) => b.days - a.days);
     popupContent.innerHTML = harvestItems.map((item, index) => {
-        const parts = item.date.split("-");
+        const normD = normalizeDateStr(item.date);
+        const parts = normD.split("-");
         const displayDate = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : item.date;
         return `
             <div style="padding: 10px 12px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; font-size: 12px;">
@@ -2185,7 +2372,7 @@ function toggleHarvestPopup() {
 }
 
 function markHarvestDone(fIdx, lIdx, hIdx) {
-    if (farmers[fIdx] && farmers[fIdx].lands[lIdx] && farmers[fIdx].lands[lIdx].history[hIdx]) {
+    if (farmers[fIdx] && farmers[fIdx].lands && farmers[fIdx].lands[lIdx] && farmers[fIdx].lands[lIdx].history && farmers[fIdx].lands[lIdx].history[hIdx]) {
         farmers[fIdx].lands[lIdx].history[hIdx].isHarvestDone = true;
         saveData();
         renderHarvestedTable();
@@ -2214,7 +2401,7 @@ function renderTodayHarvestTable() {
             farmer.lands.forEach(land => {
                 if (land.history && Array.isArray(land.history)) {
                     land.history.forEach(h => {
-                        if (h.date === todayStr) {
+                        if (normalizeDateStr(h.date) === todayStr) {
                             harvestItems.push({
                                 farmerName: farmer.name,
                                 ownerId: farmer.owner || "-",
@@ -2269,11 +2456,13 @@ function downloadCSVFile(csvContent, fileName) {
 function downloadHarvestCSV() {
     const startDate = document.getElementById("startDate") ? document.getElementById("startDate").value : "";
     const endDate = document.getElementById("endDate") ? document.getElementById("endDate").value : "";
-    const headers = ["S.No", "Cluster No.", "Area Manager", "Land ID", "Old Land ID", "Owner ID", "Owner Name", "No. of Acres Harvesting", "Estimated Tons", "Supplier ID", "Expected CC"];
+    const selectedAreaManager = getSelectedAreaManager();
+    const headers = ["S.No", "Cluster No.", "Area Manager", "Land ID", "Old Land ID", "Survey No.", "Owner ID", "Owner Name", "No. of Acres Harvesting", "Estimated Tons", "Supplier ID", "Expected CC"];
     const csvRows = [headers.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")];
     let recordCount = 0, serialNo = 1;
 
     farmers.forEach(farmer => {
+        const sup1600 = extract1600SupplierId(farmer);
         if (farmer.lands && Array.isArray(farmer.lands)) {
             farmer.lands.forEach(land => {
                 if (land.history && Array.isArray(land.history)) {
@@ -2286,14 +2475,15 @@ function downloadHarvestCSV() {
                             const row = [
                                 serialNo++,
                                 farmer.cluster || land.cluster || "",
-                                "Dr.V.K. Gogireddy",
+                                (h.areaManager && String(h.areaManager).trim()) ? String(h.areaManager).trim() : selectedAreaManager,
                                 land.landId || "",
                                 getLandOldId(land) || "",
+                                getLandSurveyNumber(land, farmer) || "",
                                 farmer.owner || "",
                                 farmer.name || "",
                                 h.acres || land.area || "",
                                 h.tons || "",
-                                farmer.supplierId || farmer.sap || "",
+                                sup1600,
                                 h.weightBridge || ""
                             ];
                             csvRows.push(row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
@@ -2328,6 +2518,7 @@ function exportDataToExcel() {
 
     const exportRows = [];
     farmers.forEach(farmer => {
+        const sup1600 = extract1600SupplierId(farmer);
         const vNotes = (farmer.generalVisits || []).map(v => `[${v.date}] ${v.officer}: ${v.notes}`).join(" | ");
         const fNotes = (farmer.fertilizerHistory || []).map(f => `[${f.date}] ${f.type}: ${f.qty}`).join(" | ");
         const faNotes = (farmer.fieldActivities || []).map(a => {
@@ -2339,19 +2530,22 @@ function exportDataToExcel() {
         if (farmer.lands && farmer.lands.length > 0) {
             farmer.lands.forEach(land => {
                 const oldLandVal = getLandOldId(land);
+                const surveyVal = getLandSurveyNumber(land, farmer);
                 if (land.history && land.history.length > 0) {
                     land.history.forEach(h => {
                         exportRows.push({
                             "Cluster No.": farmer.cluster || "",
+                            "Area Manager": h.areaManager || getSelectedAreaManager(),
                             "FA Name": currentFAName || "",
                             "Owner ID": farmer.owner || "",
                             "Farm Owner Name": farmer.name || "",
-                            "Supplier ID": farmer.supplierId || farmer.sap || "",
+                            "Supplier ID": sup1600,
                             "Supplier Name": farmer.supplier || "",
                             "Phone Number": farmer.phone || "",
                             "Plantation Year": land.plantYear || "",
                             "Land ID": land.landId || "",
                             "Old Land ID": oldLandVal,
+                            "Survey No.": surveyVal,
                             "Area Proposed": land.area || "",
                             "Harvest Date": h.date || "",
                             "No. of Acres Harvesting": h.acres || "",
@@ -2365,15 +2559,17 @@ function exportDataToExcel() {
                 } else {
                     exportRows.push({
                         "Cluster No.": farmer.cluster || "",
+                        "Area Manager": getSelectedAreaManager(),
                         "FA Name": currentFAName || "",
                         "Owner ID": farmer.owner || "",
                         "Farm Owner Name": farmer.name || "",
-                        "Supplier ID": farmer.supplierId || farmer.sap || "",
+                        "Supplier ID": sup1600,
                         "Supplier Name": farmer.supplier || "",
                         "Phone Number": farmer.phone || "",
                         "Plantation Year": land.plantYear || "",
                         "Land ID": land.landId || "",
                         "Old Land ID": oldLandVal,
+                        "Survey No.": surveyVal,
                         "Area Proposed": land.area || "",
                         "Harvest Date": "",
                         "No. of Acres Harvesting": "",
@@ -2388,15 +2584,17 @@ function exportDataToExcel() {
         } else {
             exportRows.push({
                 "Cluster No.": farmer.cluster || "",
+                "Area Manager": getSelectedAreaManager(),
                 "FA Name": currentFAName || "",
                 "Owner ID": farmer.owner || "",
                 "Farm Owner Name": farmer.name || "",
-                "Supplier ID": farmer.supplierId || farmer.sap || "",
+                "Supplier ID": sup1600,
                 "Supplier Name": farmer.supplier || "",
                 "Phone Number": farmer.phone || "",
                 "Plantation Year": "",
                 "Land ID": "",
                 "Old Land ID": "",
+                "Survey No.": getLandSurveyNumber(null, farmer),
                 "Area Proposed": "",
                 "Harvest Date": "",
                 "No. of Acres Harvesting": "",
@@ -2448,12 +2646,13 @@ function openFormModal(formType, paramIndex = null) {
             <div style="display:flex; flex-direction:column; gap:10px;">
                 <input type="text" id="mOwnerId" placeholder="Owner ID / Code (ముఖ్యం)" style="padding:10px; border:1px solid #0f766e; border-radius:5px; font-size:14px;">
                 <input type="text" id="mFarmerName" placeholder="రైతు పేరు" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
-                <input type="text" id="mSapId" placeholder="SAP / Supplier ID" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
+                <input type="text" id="mSapId" placeholder="Supplier ID (1600...)" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="text" id="mCluster" placeholder="Cluster No." style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="text" id="mPhone" placeholder="Phone Number" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="text" id="mPlantYear" placeholder="Plantation Year (e.g. 2020)" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="text" id="mLandId" placeholder="Land ID / Land Code" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="text" id="mOldLandId" placeholder="Old Land ID (Optional)" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
+                <input type="text" id="mSurveyNo" placeholder="Survey Number (Optional)" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="number" id="mLandArea" placeholder="Land Area / Acres (Optional)" step="any" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <button onclick="saveModalFarmer()" style="background:#10b981; color:white; border:none; padding:10px; border-radius:5px; font-weight:bold; cursor:pointer; font-size:14px; margin-top:5px;">Save Farmer / Land</button>
             </div>
@@ -2461,12 +2660,13 @@ function openFormModal(formType, paramIndex = null) {
     } else if (formType === "editFarmer") {
         const farmer = farmers[paramIndex];
         if (!farmer) return;
+        const sup1600 = extract1600SupplierId(farmer);
         title.innerText = "✏️ రైతు వివరాలు మార్చండి";
         body.innerHTML = `
             <div style="display:flex; flex-direction:column; gap:10px;">
                 <input type="text" id="mOwnerId" value="${escapeHtml(farmer.owner || "")}" placeholder="Owner ID / Code" style="padding:10px; border:1px solid #0f766e; border-radius:5px; font-size:14px;">
                 <input type="text" id="mFarmerName" value="${escapeHtml(farmer.name || "")}" placeholder="రైతు పేరు" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
-                <input type="text" id="mSapId" value="${escapeHtml(farmer.supplierId || farmer.sap || "")}" placeholder="Supplier ID / SAP ID" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
+                <input type="text" id="mSapId" value="${escapeHtml(sup1600)}" placeholder="Supplier ID (1600...)" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="text" id="mSupplierName" value="${escapeHtml(farmer.supplier || "")}" placeholder="Supplier Name" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="text" id="mCluster" value="${escapeHtml(farmer.cluster || "")}" placeholder="Cluster No." style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="text" id="mPhone" value="${escapeHtml(farmer.phone || "")}" placeholder="Phone Number" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
@@ -2485,12 +2685,13 @@ function closeFormModal() {
 function saveModalFarmer() {
     const name = document.getElementById("mFarmerName").value.trim();
     const owner = document.getElementById("mOwnerId").value.trim();
-    const sap = document.getElementById("mSapId").value.trim();
+    const sup1600 = clean1600Token(document.getElementById("mSapId").value.trim());
     const cluster = document.getElementById("mCluster").value.trim();
     const phone = document.getElementById("mPhone").value.trim();
     const plantYear = document.getElementById("mPlantYear") ? document.getElementById("mPlantYear").value.trim() : "";
     const landId = document.getElementById("mLandId") ? document.getElementById("mLandId").value.trim() : "";
     const oldLandId = document.getElementById("mOldLandId") ? document.getElementById("mOldLandId").value.trim() : "";
+    const surveyNumber = document.getElementById("mSurveyNo") ? document.getElementById("mSurveyNo").value.trim() : "";
     const area = document.getElementById("mLandArea") ? parseFloat(document.getElementById("mLandArea").value) || 0 : 0;
 
     if (!owner && !name) {
@@ -2501,13 +2702,15 @@ function saveModalFarmer() {
     const candidateObj = {
         name: name || "Unknown Farmer",
         owner: owner,
-        sap: sap,
-        supplierId: sap,
+        sap: sup1600,
+        supplierId: sup1600,
         phone: phone,
         cluster: cluster,
+        surveyNumber: surveyNumber,
         lands: landId ? [{
             landId: landId,
             oldLandId: oldLandId,
+            surveyNumber: surveyNumber,
             cluster: cluster,
             area: area,
             plantYear: plantYear || "N/A",
@@ -2534,8 +2737,9 @@ function saveModalFarmer() {
         if (name && (!existingFarmer.name || existingFarmer.name === "Unknown Farmer")) existingFarmer.name = name;
         if (phone && !existingFarmer.phone) existingFarmer.phone = phone;
         if (cluster && !existingFarmer.cluster) existingFarmer.cluster = cluster;
-        if (sap && !existingFarmer.sap) existingFarmer.sap = sap;
-        if (sap && !existingFarmer.supplierId) existingFarmer.supplierId = sap;
+        if (surveyNumber && !existingFarmer.surveyNumber) existingFarmer.surveyNumber = surveyNumber;
+        if (sup1600 && !existingFarmer.sap) existingFarmer.sap = sup1600;
+        if (sup1600 && !existingFarmer.supplierId) existingFarmer.supplierId = sup1600;
         if (landId) {
             existingFarmer.lands = deduplicateLandsArray([
                 ...(existingFarmer.lands || []),
@@ -2551,10 +2755,11 @@ function saveModalFarmer() {
 
 function saveEditedFarmer(fIdx) {
     if (!farmers[fIdx]) return;
+    const sup1600 = clean1600Token(document.getElementById("mSapId").value.trim());
     farmers[fIdx].owner = document.getElementById("mOwnerId").value.trim();
     farmers[fIdx].name = document.getElementById("mFarmerName").value.trim() || farmers[fIdx].name;
-    farmers[fIdx].sap = document.getElementById("mSapId").value.trim();
-    farmers[fIdx].supplierId = farmers[fIdx].sap;
+    farmers[fIdx].sap = sup1600;
+    farmers[fIdx].supplierId = sup1600;
     farmers[fIdx].supplier = document.getElementById("mSupplierName").value.trim();
     farmers[fIdx].cluster = document.getElementById("mCluster").value.trim();
     farmers[fIdx].phone = document.getElementById("mPhone").value.trim();
@@ -2612,8 +2817,9 @@ function viewFarmerFullHistory(farmerIndex) {
                 hasHistory = true;
                 const plantYearTag = land.plantYear ? `🌱 [${escapeHtml(land.plantYear)}] ` : "";
                 const oldLandTag = getLandOldId(land) ? ` | Old Land ID: ${escapeHtml(getLandOldId(land))}` : "";
+                const surveyTag = getLandSurveyNumber(land, farmer) ? ` | Survey No: ${escapeHtml(getLandSurveyNumber(land, farmer))}` : "";
                 htmlContent += `
-                    <div style="font-weight:bold; color:#007bff; margin-top:10px; background:#eef7ff; padding:4px 8px; border-radius:4px;">${plantYearTag}Land ID: ${escapeHtml(land.landId)}${oldLandTag} (${escapeHtml(land.area)} Acres)</div>
+                    <div style="font-weight:bold; color:#007bff; margin-top:10px; background:#eef7ff; padding:4px 8px; border-radius:4px;">${plantYearTag}Land ID: ${escapeHtml(land.landId)}${oldLandTag}${surveyTag} (${escapeHtml(land.area)} Acres)</div>
                     <table style="width:100%; border-collapse:collapse; font-size:12px; margin-bottom:10px; margin-top:5px;">
                         <thead><tr style="background:#f1f1f1;"><th style="border:1px solid #ddd; padding:4px;">Date</th><th style="border:1px solid #ddd; padding:4px;">Acres</th><th style="border:1px solid #ddd; padding:4px;">Tons</th><th style="border:1px solid #ddd; padding:4px;">CC</th><th style="border:1px solid #ddd; padding:4px;">Actions</th></tr></thead>
                         <tbody>`;
@@ -2643,7 +2849,8 @@ function viewFarmerFullHistory(farmerIndex) {
 }
 
 function editHarvest(fIdx, lIdx, hIdx) {
-    const record = farmers[fIdx].lands[lIdx].history[hIdx];
+    const record = farmers[fIdx] && farmers[fIdx].lands && farmers[fIdx].lands[lIdx] && farmers[fIdx].lands[lIdx].history && farmers[fIdx].lands[lIdx].history[hIdx];
+    if (!record) return;
     const newTons = prompt("Tons నమోదు చేయండి:", record.tons);
     if (newTons === null) return;
     const newAcres = prompt("Acres నమోదు చేయండి:", record.acres);
@@ -2651,14 +2858,15 @@ function editHarvest(fIdx, lIdx, hIdx) {
     const newDate = prompt("Date (YYYY-MM-DD):", record.date);
     if (newDate === null) return;
 
-    farmers[fIdx].lands[lIdx].history[hIdx].tons = parseFloat(newTons) || 0;
-    farmers[fIdx].lands[lIdx].history[hIdx].acres = parseFloat(newAcres) || 0;
-    farmers[fIdx].lands[lIdx].history[hIdx].date = normalizeDateStr(newDate);
+    record.tons = parseFloat(newTons) || 0;
+    record.acres = parseFloat(newAcres) || 0;
+    record.date = normalizeDateStr(newDate);
     saveData();
     viewFarmerFullHistory(fIdx);
 }
 
 function deleteHarvest(fIdx, lIdx, hIdx) {
+    if (!farmers[fIdx] || !farmers[fIdx].lands || !farmers[fIdx].lands[lIdx] || !Array.isArray(farmers[fIdx].lands[lIdx].history)) return;
     if (confirm("ఈ హార్వెస్ట్ రికార్డును తొలగించాలా?")) {
         farmers[fIdx].lands[lIdx].history.splice(hIdx, 1);
         saveData();
@@ -2687,6 +2895,18 @@ function selectFarmerForHarvest(fIdx, lIdx) {
     }
 }
 
+function getFieldValue(rowObj, possibleNames) {
+    const keys = Object.keys(rowObj || {});
+    for (const p of possibleNames) {
+        const cleanP = p.toLowerCase().replace(/[^a-z0-9]/g, "");
+        const matchedKey = keys.find(k => k.toLowerCase().replace(/[^a-z0-9]/g, "") === cleanP);
+        if (matchedKey && rowObj[matchedKey] !== null && rowObj[matchedKey] !== undefined && String(rowObj[matchedKey]).trim() !== "") {
+            return String(rowObj[matchedKey]).trim();
+        }
+    }
+    return "";
+}
+
 function processImportFile(file) {
     if (!file) {
         alert("ఫైల్ ఎంచుకోండి!");
@@ -2710,18 +2930,6 @@ function processImportFile(file) {
 
             let addedFarmers = 0, updatedFarmers = 0, importedHarvests = 0;
 
-            function getFieldValue(rowObj, possibleNames) {
-                const keys = Object.keys(rowObj || {});
-                for (const p of possibleNames) {
-                    const cleanP = p.toLowerCase().replace(/[^a-z0-9]/g, "");
-                    const matchedKey = keys.find(k => k.toLowerCase().replace(/[^a-z0-9]/g, "") === cleanP);
-                    if (matchedKey && rowObj[matchedKey] !== null && rowObj[matchedKey] !== undefined && String(rowObj[matchedKey]).trim() !== "") {
-                        return String(rowObj[matchedKey]).trim();
-                    }
-                }
-                return "";
-            }
-
             jsonData.forEach(row => {
                 const clusterNo = getFieldValue(row, ["Cluster Name", "Cluster No.", "Cluster No", "Cluster", "CLUSTER"]);
                 const rowFaName = getFieldValue(row, ["FA Name", "Field Assistant", "FA"]);
@@ -2736,10 +2944,11 @@ function processImportFile(file) {
                 const sFirstName = getFieldValue(row, ["Supplier Name"]);
                 const supplierName = (sLastName && sFirstName) ? `${sLastName} ${sFirstName}` : (sFirstName || sLastName || farmerName);
                 const ownerId = getFieldValue(row, ["Farmowner ID", "Owner ID", "Owner Code", "FarmownerID", "OwnerID", "OwnerCode"]);
-                const sapId = getFieldValue(row, ["SAP ID", "SAP", "SAPID"]);
-                const supplierId = getFieldValue(row, ["Supplier ID", "SupplierID"]) || sapId;
+                const rawSup = getFieldValue(row, ["Supplier ID", "SupplierID", "SAP ID", "SAP", "SAPID"]);
+                const sup1600 = clean1600Token(rawSup);
                 const landId = getFieldValue(row, ["Farmer/Land ID", "Land ID", "LandID", "Plot ID", "PlotID"]);
                 const oldLandId = getFieldValue(row, ["Old Land ID", "OldLandID", "Old_Land_ID", "Old ID"]);
+                const surveyNumber = getFieldValue(row, ["Survey Number", "Survey No.", "Survey No", "SurveyNo", "Survey_No", "Survey_Number", "Sy No", "Sy.No"]);
                 const area = parseFloat(getFieldValue(row, ["Area Proposed", "Acres", "Area", "No. of Acres Harvesting"])) || 0;
                 const phoneNum = getFieldValue(row, ["Phone Number", "Phone", "Mobile", "Cell"]);
                 const plantYear = getFieldValue(row, ["Year of plantation", "Plantation Year", "Planting Year", "Plant Year", "Year"]);
@@ -2748,6 +2957,7 @@ function processImportFile(file) {
                 const hTons = parseFloat(getFieldValue(row, ["Estimated Tons", "Tons"])) || 0;
                 const hAcres = parseFloat(getFieldValue(row, ["No. of Acres Harvesting", "Harvest Acres"])) || area;
                 const hWeightBridge = getFieldValue(row, ["Expected CC", "CC", "WeightBridge"]);
+                const rowAreaManager = getFieldValue(row, ["Area Manager", "AreaManager", "AM"]);
 
                 if (!farmerName && !ownerId && !landId) return;
 
@@ -2763,8 +2973,9 @@ function processImportFile(file) {
                 if (targetFarmer) {
                     if (clusterNo && !targetFarmer.cluster) targetFarmer.cluster = clusterNo;
                     if (phoneNum && !targetFarmer.phone) targetFarmer.phone = phoneNum;
-                    if (supplierId && !targetFarmer.supplierId) targetFarmer.supplierId = supplierId;
-                    if (sapId && !targetFarmer.sap) targetFarmer.sap = sapId;
+                    if (surveyNumber && !targetFarmer.surveyNumber) targetFarmer.surveyNumber = surveyNumber;
+                    if (sup1600 && !targetFarmer.supplierId) targetFarmer.supplierId = sup1600;
+                    if (sup1600 && !targetFarmer.sap) targetFarmer.sap = sup1600;
                     if (supplierName && !targetFarmer.supplier) targetFarmer.supplier = supplierName;
                     if (ownerId && !targetFarmer.owner) targetFarmer.owner = ownerId;
                     updatedFarmers++;
@@ -2772,11 +2983,12 @@ function processImportFile(file) {
                     targetFarmer = {
                         name: farmerName || "Unknown Farmer",
                         owner: ownerId,
-                        sap: sapId,
-                        supplierId: supplierId,
+                        sap: sup1600,
+                        supplierId: sup1600,
                         supplier: supplierName,
                         phone: phoneNum,
                         cluster: clusterNo,
+                        surveyNumber: surveyNumber,
                         lands: [],
                         generalVisits: [],
                         fertilizerHistory: [],
@@ -2795,6 +3007,7 @@ function processImportFile(file) {
                         existingLand = {
                             landId: landId,
                             oldLandId: oldLandId,
+                            surveyNumber: surveyNumber,
                             cluster: clusterNo,
                             area: area,
                             plantYear: plantYear || "N/A",
@@ -2803,19 +3016,21 @@ function processImportFile(file) {
                         targetFarmer.lands.push(existingLand);
                     } else {
                         if (oldLandId && !existingLand.oldLandId) existingLand.oldLandId = oldLandId;
+                        if (surveyNumber && !existingLand.surveyNumber) existingLand.surveyNumber = surveyNumber;
                         if (area > 0) existingLand.area = area;
                         if (plantYear) existingLand.plantYear = plantYear;
                     }
                     if (hDate || hTons > 0) {
                         if (!existingLand.history) existingLand.history = [];
                         const dateToUse = hDate || getTodayStr();
-                        const isDup = existingLand.history.some(h => h.date === dateToUse && parseFloat(h.tons) === hTons);
+                        const isDup = existingLand.history.some(h => normalizeDateStr(h.date) === dateToUse && parseFloat(h.tons) === hTons);
                         if (!isDup) {
                             existingLand.history.push({
                                 date: dateToUse,
                                 acres: hAcres,
                                 tons: hTons,
                                 weightBridge: hWeightBridge,
+                                areaManager: rowAreaManager || getSelectedAreaManager(),
                                 isHarvestDone: false
                             });
                             importedHarvests++;
@@ -2835,17 +3050,21 @@ function processImportFile(file) {
 }
 
 function initApp() {
+    if (window.__NBL_APP_INITIALIZED__) return;
+    window.__NBL_APP_INITIALIZED__ = true;
+
     cleanupDuplicates();
     buildSearchIndex();
     updateDashboard();
     populateFarmerDropdowns();
     renderHarvestedTable();
     renderTodayHarvestTable();
-    renderFarmerCards();
+    renderFarmerCards(null, true);
 
     const importBtn = document.getElementById("importBtn");
     const excelFileInput = document.getElementById("excelFileInput");
-    if (importBtn && excelFileInput) {
+    if (importBtn && excelFileInput && !importBtn.dataset.bound) {
+        importBtn.dataset.bound = "1";
         importBtn.addEventListener("click", () => {
             if (excelFileInput.files.length > 0) processImportFile(excelFileInput.files[0]);
             else alert("Excel లేదా CSV ఫైల్ ఎంచుకోండి!");
@@ -2853,12 +3072,14 @@ function initApp() {
     }
 
     const downloadActBtn = document.getElementById("downloadActivityCSV");
-    if (downloadActBtn) {
+    if (downloadActBtn && !downloadActBtn.dataset.bound) {
+        downloadActBtn.dataset.bound = "1";
         downloadActBtn.addEventListener("click", () => downloadActivityCSV());
     }
 
     const harvestFarmer = document.getElementById("harvestFarmer");
-    if (harvestFarmer) {
+    if (harvestFarmer && !harvestFarmer.dataset.bound) {
+        harvestFarmer.dataset.bound = "1";
         harvestFarmer.addEventListener("change", e => {
             const fIdx = e.target.value;
             const container = document.getElementById("harvestLandContainer");
@@ -2876,10 +3097,11 @@ function initApp() {
                     div.style.cssText = "padding: 8px 10px; font-size: 13px; background: #f8f9fa; border: 1px solid #ddd; border-radius: 6px; margin-bottom: 8px;";
                     const plantYearTag = land.plantYear ? `🌱 [${escapeHtml(land.plantYear)}] ` : "";
                     const oldLandTag = getLandOldId(land) ? ` | Old: <span style="color:#0f766e;">${escapeHtml(getLandOldId(land))}</span>` : "";
+                    const surveyTag = getLandSurveyNumber(land, farmers[fIdx]) ? ` | Survey: <span style="color:#1d4ed8;">${escapeHtml(getLandSurveyNumber(land, farmers[fIdx]))}</span>` : "";
                     div.innerHTML = `
                         <label style="cursor:pointer; font-weight:bold; display:block; margin-bottom: 4px;">
                             <input type="checkbox" name="landCheckbox" value="${lIdx}" class="land-select-cb" style="margin-right: 8px;">
-                            ${plantYearTag}Land ID: <span style="color:#007bff;">${escapeHtml(land.landId)}</span>${oldLandTag} (${escapeHtml(land.area)} Acres)
+                            ${plantYearTag}Land ID: <span style="color:#007bff;">${escapeHtml(land.landId)}</span>${oldLandTag}${surveyTag} (${escapeHtml(land.area)} Acres)
                         </label>
                         <div id="landInputs_${lIdx}" style="display:none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #ccc;">
                             <div style="display:flex; gap:10px;">
@@ -2920,7 +3142,8 @@ function initApp() {
     }
 
     const saveHarvestBtn = document.getElementById("saveHarvest");
-    if (saveHarvestBtn) {
+    if (saveHarvestBtn && !saveHarvestBtn.dataset.bound) {
+        saveHarvestBtn.dataset.bound = "1";
         saveHarvestBtn.addEventListener("click", () => {
             const fIdx = document.getElementById("harvestFarmer") ? document.getElementById("harvestFarmer").value : "";
             const selectedCheckboxes = document.querySelectorAll("input[name='landCheckbox']:checked");
@@ -2928,24 +3151,29 @@ function initApp() {
             const hDate = harvestDateEl && harvestDateEl.value ? normalizeDateStr(harvestDateEl.value) : getTodayStr();
             const ccSelect = document.getElementById("harvestCC");
             const weightBridge = ccSelect ? ccSelect.value : "";
+            const areaManager = getSelectedAreaManager();
 
             if (fIdx === "" || selectedCheckboxes.length === 0) {
                 alert("రైతు మరియు ల్యాండ్ ఎంచుకోండి!");
                 return;
             }
+            if (!farmers[fIdx] || !Array.isArray(farmers[fIdx].lands)) return;
 
             let savedCount = 0;
             selectedCheckboxes.forEach(cb => {
-                const lIdx = cb.value;
+                const lIdx = Number(cb.value);
+                const targetLand = farmers[fIdx].lands[lIdx];
+                if (!targetLand) return;
                 const hAcres = document.getElementById(`acres_${lIdx}`) ? document.getElementById(`acres_${lIdx}`).value : "0";
                 const hTons = document.getElementById(`tons_${lIdx}`) ? document.getElementById(`tons_${lIdx}`).value : "0";
                 if (parseFloat(hTons) > 0) {
-                    if (!farmers[fIdx].lands[lIdx].history) farmers[fIdx].lands[lIdx].history = [];
-                    farmers[fIdx].lands[lIdx].history.push({
+                    if (!targetLand.history) targetLand.history = [];
+                    targetLand.history.push({
                         date: hDate,
-                        acres: parseFloat(hAcres) || farmers[fIdx].lands[lIdx].area || 0,
+                        acres: parseFloat(hAcres) || parseFloat(targetLand.area) || 0,
                         tons: parseFloat(hTons) || 0,
                         weightBridge: weightBridge,
+                        areaManager: areaManager,
                         isHarvestDone: false
                     });
                     savedCount++;
@@ -2967,11 +3195,15 @@ function initApp() {
     }
 
     const downloadCSVBtn = document.getElementById("downloadCSV");
-    if (downloadCSVBtn) downloadCSVBtn.addEventListener("click", downloadHarvestCSV);
+    if (downloadCSVBtn && !downloadCSVBtn.dataset.bound) {
+        downloadCSVBtn.dataset.bound = "1";
+        downloadCSVBtn.addEventListener("click", downloadHarvestCSV);
+    }
 
     const searchInput = document.getElementById("search");
     let searchDebounceTimer = null;
-    if (searchInput) {
+    if (searchInput && !searchInput.dataset.bound) {
+        searchInput.dataset.bound = "1";
         searchInput.addEventListener("input", e => {
             clearTimeout(searchDebounceTimer);
             const term = e.target.value.toLowerCase().trim();
@@ -2982,7 +3214,7 @@ function initApp() {
                 }
                 const filtered = [];
                 farmerSearchMap.forEach((searchKey, idx) => {
-                    if (searchKey.includes(term)) filtered.push(farmers[idx]);
+                    if (searchKey.includes(term) && farmers[idx]) filtered.push(farmers[idx]);
                 });
                 renderFarmerCards(filtered, true);
             }, 150);
@@ -2997,17 +3229,17 @@ if (document.readyState === "loading") {
 }
 
 function importData(event) {
-    const file = event.target.files[0];
-    if (file) {
-        const fileInput = document.getElementById("excelFileInput");
-        if (fileInput) {
-            const container = new DataTransfer();
-            container.items.add(file);
-            fileInput.files = container.files;
-        }
-        const importBtn = document.getElementById("importBtn");
-        if (importBtn) importBtn.click();
+    const file = event && event.target && event.target.files ? event.target.files[0] : null;
+    if (!file) return;
+    const fileInput = document.getElementById("excelFileInput");
+    if (fileInput && typeof DataTransfer !== "undefined") {
+        const container = new DataTransfer();
+        container.items.add(file);
+        fileInput.files = container.files;
     }
+    const importBtn = document.getElementById("importBtn");
+    if (importBtn) importBtn.click();
+    else processImportFile(file);
 }
 
 function toggleAddForm() {
@@ -3070,22 +3302,10 @@ function saveNewFarmerLand() {
   }
 
   function parseExcelRowsToClusterMap(jsonData) {
-    function getField(rowObj, names) {
-      const keys = Object.keys(rowObj || {});
-      for (const p of names) {
-        const cleanP = p.toLowerCase().replace(/[^a-z0-9]/g, "");
-        const k = keys.find(key => key.toLowerCase().replace(/[^a-z0-9]/g, "") === cleanP);
-        if (k && rowObj[k] !== null && rowObj[k] !== undefined && String(rowObj[k]).trim() !== "") {
-          return String(rowObj[k]).trim();
-        }
-      }
-      return "";
-    }
-
     const clusterBuckets = new Map();
 
     (jsonData || []).forEach(row => {
-      const rawCluster = getField(row, ["Cluster Name", "Cluster No.", "Cluster No", "Cluster", "CLUSTER"]);
+      const rawCluster = getFieldValue(row, ["Cluster Name", "Cluster No.", "Cluster No", "Cluster", "CLUSTER"]);
       const cKey = cleanClusterKey(rawCluster);
       if (!cKey) return;
 
@@ -3094,27 +3314,29 @@ function saveNewFarmerLand() {
       if (!clusterBuckets.has(cKey)) clusterBuckets.set(cKey, []);
       const list = clusterBuckets.get(cKey);
 
-      const fLast = getField(row, ["Owner Last Name", "Surname", "Last Name"]);
-      const fFirst = getField(row, ["Farm Owner Name", "First Name", "Farmer Name", "Name", "Owner Name"]);
+      const fLast = getFieldValue(row, ["Owner Last Name", "Surname", "Last Name"]);
+      const fFirst = getFieldValue(row, ["Farm Owner Name", "First Name", "Farmer Name", "Name", "Owner Name"]);
       const farmerName = (fLast && fFirst) ? `${fLast} ${fFirst}` : (fFirst || fLast || "");
 
-      const sLast = getField(row, ["Supplier Last Name"]);
-      const sFirst = getField(row, ["Supplier Name"]);
+      const sLast = getFieldValue(row, ["Supplier Last Name"]);
+      const sFirst = getFieldValue(row, ["Supplier Name"]);
       const supplierName = (sLast && sFirst) ? `${sLast} ${sFirst}` : (sFirst || sLast || farmerName);
 
-      const ownerId = getField(row, ["Farmowner ID", "Owner ID", "Owner Code", "FarmownerID", "OwnerID", "OwnerCode"]);
-      const sapId = getField(row, ["SAP ID", "SAP", "SAPID"]);
-      const supplierId = getField(row, ["Supplier ID", "SupplierID"]) || sapId;
-      const landId = getField(row, ["Farmer/Land ID", "Land ID", "LandID", "Plot ID", "PlotID"]);
-      const oldLandId = getField(row, ["Old Land ID", "OldLandID", "Old_Land_ID", "Old ID"]);
-      const area = parseFloat(getField(row, ["Area Proposed", "Acres", "Area", "No. of Acres Harvesting"])) || 0;
-      const phoneNum = getField(row, ["Phone Number", "Phone", "Mobile", "Cell"]);
-      const plantYear = getField(row, ["Year of plantation", "Plantation Year", "Planting Year", "Plant Year", "Year"]);
-      const rawHDate = getField(row, ["Harvest Date", "Date"]);
+      const ownerId = getFieldValue(row, ["Farmowner ID", "Owner ID", "Owner Code", "FarmownerID", "OwnerID", "OwnerCode"]);
+      const rawSup = getFieldValue(row, ["Supplier ID", "SupplierID", "SAP ID", "SAP", "SAPID"]);
+      const sup1600 = clean1600Token(rawSup);
+      const landId = getFieldValue(row, ["Farmer/Land ID", "Land ID", "LandID", "Plot ID", "PlotID"]);
+      const oldLandId = getFieldValue(row, ["Old Land ID", "OldLandID", "Old_Land_ID", "Old ID"]);
+      const surveyNumber = getFieldValue(row, ["Survey Number", "Survey No.", "Survey No", "SurveyNo", "Survey_No", "Survey_Number", "Sy No", "Sy.No"]);
+      const area = parseFloat(getFieldValue(row, ["Area Proposed", "Acres", "Area", "No. of Acres Harvesting"])) || 0;
+      const phoneNum = getFieldValue(row, ["Phone Number", "Phone", "Mobile", "Cell"]);
+      const plantYear = getFieldValue(row, ["Year of plantation", "Plantation Year", "Planting Year", "Plant Year", "Year"]);
+      const rawHDate = getFieldValue(row, ["Harvest Date", "Date"]);
       const hDate = rawHDate ? normalizeDateStr(rawHDate) : "";
-      const hTons = parseFloat(getField(row, ["Estimated Tons", "Tons"])) || 0;
-      const hAcres = parseFloat(getField(row, ["No. of Acres Harvesting", "Harvest Acres"])) || area;
-      const hWeightBridge = getField(row, ["Expected CC", "CC", "WeightBridge"]);
+      const hTons = parseFloat(getFieldValue(row, ["Estimated Tons", "Tons"])) || 0;
+      const hAcres = parseFloat(getFieldValue(row, ["No. of Acres Harvesting", "Harvest Acres"])) || area;
+      const hWeightBridge = getFieldValue(row, ["Expected CC", "CC", "WeightBridge"]);
+      const rowAreaManager = getFieldValue(row, ["Area Manager", "AreaManager", "AM"]);
 
       if (!farmerName && !ownerId && !landId) return;
 
@@ -3131,11 +3353,12 @@ function saveNewFarmerLand() {
         targetFarmer = {
           name: farmerName || "Unknown Farmer",
           owner: ownerId,
-          sap: sapId,
-          supplierId: supplierId,
+          sap: sup1600,
+          supplierId: sup1600,
           supplier: supplierName,
           phone: phoneNum,
           cluster: clusterDisplay,
+          surveyNumber: surveyNumber,
           lands: [],
           generalVisits: [],
           fertilizerHistory: [],
@@ -3145,8 +3368,9 @@ function saveNewFarmerLand() {
       } else {
         if (farmerName && (!targetFarmer.name || targetFarmer.name === "Unknown Farmer")) targetFarmer.name = farmerName;
         if (phoneNum && !targetFarmer.phone) targetFarmer.phone = phoneNum;
-        if (supplierId && !targetFarmer.supplierId) targetFarmer.supplierId = supplierId;
-        if (sapId && !targetFarmer.sap) targetFarmer.sap = sapId;
+        if (surveyNumber && !targetFarmer.surveyNumber) targetFarmer.surveyNumber = surveyNumber;
+        if (sup1600 && !targetFarmer.supplierId) targetFarmer.supplierId = sup1600;
+        if (sup1600 && !targetFarmer.sap) targetFarmer.sap = sup1600;
         if (supplierName && !targetFarmer.supplier) targetFarmer.supplier = supplierName;
         if (ownerId && !targetFarmer.owner) targetFarmer.owner = ownerId;
         if (clusterDisplay && !targetFarmer.cluster) targetFarmer.cluster = clusterDisplay;
@@ -3160,6 +3384,7 @@ function saveNewFarmerLand() {
           existingLand = {
             landId: landId,
             oldLandId: oldLandId,
+            surveyNumber: surveyNumber,
             cluster: clusterDisplay,
             area: area,
             plantYear: plantYear || "N/A",
@@ -3168,6 +3393,7 @@ function saveNewFarmerLand() {
           targetFarmer.lands.push(existingLand);
         } else {
           if (oldLandId && !existingLand.oldLandId) existingLand.oldLandId = oldLandId;
+          if (surveyNumber && !existingLand.surveyNumber) existingLand.surveyNumber = surveyNumber;
           if (area > 0) existingLand.area = area;
           if (plantYear) existingLand.plantYear = plantYear;
         }
@@ -3175,7 +3401,7 @@ function saveNewFarmerLand() {
         if (hDate || hTons > 0) {
           const dUse = hDate || getTodayStr();
           const isDup = existingLand.history.some(
-            h => h.date === dUse && parseFloat(h.tons) === hTons
+            h => normalizeDateStr(h.date) === dUse && parseFloat(h.tons) === hTons
           );
           if (!isDup) {
             existingLand.history.push({
@@ -3183,6 +3409,7 @@ function saveNewFarmerLand() {
               acres: hAcres,
               tons: hTons,
               weightBridge: hWeightBridge,
+              areaManager: rowAreaManager || getSelectedAreaManager(),
               isHarvestDone: false
             });
           }
@@ -3201,17 +3428,21 @@ function saveNewFarmerLand() {
     const lands = Array.isArray(farmerObj.lands) ? farmerObj.lands : [];
     const firstLand = lands[0] ? lands[0] : null;
     const totalAcres = lands.reduce((s, l) => s + (parseFloat(l.area) || 0), 0);
+    const sup1600 = extract1600SupplierId(farmerObj);
+    const surveyNos = lands.map(l => getLandSurveyNumber(l, farmerObj)).filter(Boolean);
     return {
       name: farmerObj.name || "Unknown Farmer",
       owner: farmerObj.owner || "",
-      sap: farmerObj.sap || farmerObj.supplierId || "",
-      supplierId: farmerObj.supplierId || farmerObj.sap || "",
+      sap: sup1600,
+      supplierId: sup1600,
       supplier: farmerObj.supplier || farmerObj.name || "",
       phone: farmerObj.phone || "",
       cluster: farmerObj.cluster || cKey,
       clusterKey: cKey,
       landId: firstLand ? (firstLand.landId || "") : "",
       oldLandId: firstLand ? (firstLand.oldLandId || "") : "",
+      surveyNumber: surveyNos[0] || getLandSurveyNumber(null, farmerObj) || "",
+      surveyNumbers: surveyNos,
       landIds: lands.map(l => l.landId).filter(Boolean),
       area: Number(totalAcres.toFixed(2)),
       landsCount: lands.length
@@ -3373,18 +3604,18 @@ function saveNewFarmerLand() {
       if (item && typeof item === "object") farmers.push(item);
     });
 
+    try {
+      const str = JSON.stringify(farmers);
+      localStorage.setItem("nbl_farmers_data", str);
+      localStorage.setItem("farmersData", str);
+    } catch (_) {}
+
     buildSearchIndex();
     updateDashboard();
     populateFarmerDropdowns();
     renderHarvestedTable();
     renderTodayHarvestTable();
     renderFarmerCards(null, true);
-
-    try {
-      const str = JSON.stringify(farmers);
-      localStorage.setItem("nbl_farmers_data", str);
-      localStorage.setItem("farmersData", str);
-    } catch (_) {}
 
     return { clusterKey: cKey, count: finalList.length };
   }
@@ -3417,10 +3648,11 @@ function saveNewFarmerLand() {
 
       const kataPatch = {};
       mergedToPush.forEach((f, idx) => {
+        const summary = buildMasterFarmerSummary(f, cKey);
         const ownerKey = normalizeOwnerIdKey(f.owner);
         const fallbackKey = `${cKey}_${idx}`;
         const rawKey = ownerKey ? `owner_${ownerKey.replace(/[.#$\[\]\/]/g, "_")}` : fallbackKey;
-        if (rawKey) kataPatch[rawKey] = buildMasterFarmerSummary(f, cKey);
+        if (rawKey) kataPatch[rawKey] = summary;
       });
 
       await Promise.all([
@@ -3570,32 +3802,36 @@ function saveNewFarmerLand() {
   }
 
   async function boot() {
+    if (window.__NBL_CLUSTER_BOOTED__) return;
+    window.__NBL_CLUSTER_BOOTED__ = true;
+
     const sess = getSession();
     if (sess && sess.clusterKey) {
       addClusterTopBadge(sess.clusterKey);
-      fetch(`${DB_URL}/cluster_data/${encodeURIComponent(sess.clusterKey)}/farmers.json?t=${Date.now()}`)
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (!data) return;
-          const remoteList = Array.isArray(data) ? data : (typeof data === "object" ? Object.values(data) : []);
-          if (remoteList.length === 0) return;
-          const cleanRemote = deduplicateFarmersList(remoteList);
-          const mergedList = mergeFarmerRecords(cleanRemote, farmers);
-          farmers.length = 0;
-          mergedList.forEach(x => farmers.push(x));
-          buildSearchIndex();
-          updateDashboard();
-          populateFarmerDropdowns();
-          renderHarvestedTable();
-          renderTodayHarvestTable();
-          renderFarmerCards(null, true);
-          try {
-            const str = JSON.stringify(farmers);
-            localStorage.setItem("nbl_farmers_data", str);
-            localStorage.setItem("farmersData", str);
-          } catch (_) {}
-        })
-        .catch(() => {});
+      try {
+        const res = await fetch(`${DB_URL}/cluster_data/${encodeURIComponent(sess.clusterKey)}/farmers.json?t=${Date.now()}`);
+        const data = res.ok ? await res.json() : null;
+        if (!data) return;
+        const remoteList = Array.isArray(data) ? data : (typeof data === "object" ? Object.values(data) : []);
+        if (remoteList.length === 0) return;
+        const cleanRemote = deduplicateFarmersList(remoteList);
+        const mergedList = mergeFarmerRecords(cleanRemote, farmers);
+        farmers.length = 0;
+        mergedList.forEach(x => farmers.push(x));
+
+        try {
+          const str = JSON.stringify(farmers);
+          localStorage.setItem("nbl_farmers_data", str);
+          localStorage.setItem("farmersData", str);
+        } catch (_) {}
+
+        buildSearchIndex();
+        updateDashboard();
+        populateFarmerDropdowns();
+        renderHarvestedTable();
+        renderTodayHarvestTable();
+        renderFarmerCards(null, true);
+      } catch (_) {}
     } else {
       showLoginOverlay();
     }
@@ -3609,7 +3845,8 @@ function saveNewFarmerLand() {
 })();
 
 // =========================================================
-// LIGHTWEIGHT TODAY RECEIVED (OWNER-ID GROUP + LAND CODES LOOKUP)
+// TODAY RECEIVED & KATA WEIGHT LIVE SYNC + MORNING HARVEST LINK
+// (ONLY 1600... SUPPLIER ID + SHORT CUT NAMES: Unripe, Underipe, Waste, Long sticks)
 // =========================================================
 (function () {
   if (window.__NBL_KATA_SAFE_PATCH_LOADED__) return;
@@ -3622,6 +3859,7 @@ function saveNewFarmerLand() {
   let itemsList = [];
   let statusMap = {};
   let linkedIds = new Set();
+  let showAllClustersFlag = false;
 
   try {
     statusMap = JSON.parse(localStorage.getItem(LINK_KEY) || "{}");
@@ -3647,23 +3885,13 @@ function saveNewFarmerLand() {
 
   function extractClusterCode(v) {
     const s = String(v || "").trim().toLowerCase();
-    const m = s.match(/\b(c?\d{2,5})\b/i);
+    const m = s.match(/\b(c?\d{1,6})\b/i);
     if (m) return m[1].replace(/^c/, "");
     return normText(s);
   }
 
   function fmtDateSafe(d) {
-    if (!d) return "";
-    if (typeof d === "number") {
-      const dt = new Date(d);
-      if (!isNaN(dt.getTime())) {
-        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
-      }
-    }
-    const s = String(d).trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-    if (s.includes("T")) return s.split("T")[0];
-    return normalizeDateStr(s);
+    return normalizeDateStr(d);
   }
 
   function isoDateOffset(offsetDays) {
@@ -3673,14 +3901,17 @@ function saveNewFarmerLand() {
   }
 
   function getLocalLookup() {
-    const byOwnerId = new Map();
-    const byAnyId = new Map();
+    const bySup1600 = new Map();
+    const byName = new Map();
     const myClusters = new Set();
     try {
       const activeSessRaw = sessionStorage.getItem("nbl_active_cluster_session_v1") || localStorage.getItem("nbl_active_cluster_session_v1");
       if (activeSessRaw) {
         const s = JSON.parse(activeSessRaw);
-        if (s && s.clusterKey) myClusters.add(extractClusterCode(s.clusterKey));
+        if (s && s.clusterKey) {
+          myClusters.add(normText(s.clusterKey));
+          myClusters.add(extractClusterCode(s.clusterKey));
+        }
       }
     } catch (_) {}
 
@@ -3691,26 +3922,24 @@ function saveNewFarmerLand() {
         myClusters.add(normText(fCluster));
         myClusters.add(extractClusterCode(fCluster));
       }
+      const sup1600 = extract1600SupplierId(f);
       const supName = String(f.supplier || f.name || "").trim();
-      const landCodes = (Array.isArray(f.lands) ? f.lands : []).map(l => l.landId).filter(Boolean);
       const infoObj = {
         cluster: fCluster,
+        supplierId1600: sup1600,
         supplierName: supName,
-        ownerId: f.owner || "",
-        farmerName: f.name || "",
-        landCodes
+        farmerName: f.name || ""
       };
-      const ownerKey = normId(f.owner);
-      if (ownerKey) {
-        byOwnerId.set(ownerKey, infoObj);
+      if (sup1600) {
+        bySup1600.set(normId(sup1600), infoObj);
       }
-      [f.owner, f.supplierId, f.sap].forEach(raw => {
-        const nid = normId(raw);
-        if (nid) byAnyId.set(nid, infoObj);
-      });
+      const nKey = normText(supName || f.name);
+      if (nKey && !byName.has(nKey)) {
+        byName.set(nKey, infoObj);
+      }
     });
 
-    return { byOwnerId, byAnyId, myClusters };
+    return { bySup1600, byName, myClusters };
   }
 
   function isGreenLinked(item) {
@@ -3740,13 +3969,13 @@ function saveNewFarmerLand() {
     if (!document.body || document.getElementById("todayReceivedActionBtn")) return;
     const bar = document.createElement("div");
     bar.className = "harv-rec-toolbar";
-    bar.style.cssText = "display:flex; justify-content:flex-end; margin:6px 10px;";
+    bar.style.cssText = "display:flex; justify-content:flex-end; align-items:center; gap:8px; margin:6px 10px;";
 
     const btn = document.createElement("button");
     btn.id = "todayReceivedActionBtn";
     btn.type = "button";
     btn.style.cssText = "background:#d97706; color:#fff; border:none; border-radius:999px; padding:6px 12px; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;";
-    btn.innerHTML = `<span>📥 Today Received</span><span id="todayRecBadgeCount" style="background:#fff; color:#b45309; border-radius:999px; padding:1px 6px; font-size:11px; font-weight:800;">0</span>`;
+    btn.innerHTML = `<span>📥 Today Received (Kata)</span><span id="todayRecBadgeCount" style="background:#fff; color:#b45309; border-radius:999px; padding:1px 6px; font-size:11px; font-weight:800;">0</span>`;
 
     const box = document.createElement("div");
     box.id = "todayReceivedDrawerBox";
@@ -3769,190 +3998,240 @@ function saveNewFarmerLand() {
     }
   }
 
-  function evalMorning(targetId) {
-    const clean = normId(targetId);
-    if (!clean) return { color: "red", label: "NO HARVEST (RED)", reason: "Owner ID ఎంటర్ చేయలేదు" };
-
-    const todayStr = isoDateOffset(0);
-    const yestStr = isoDateOffset(-1);
-    let anyEntry = false, isToday = false, isYest = false;
-    let matchedOwnerId = "";
-    let matchedLandIds = [];
-
-    (Array.isArray(farmers) ? farmers : []).forEach(f => {
-      const ownerMatch = normId(f && f.owner) === clean;
-      const sapMatch = normId(f && f.sap) === clean || normId(f && f.supplierId) === clean;
-      const landMatch = Array.isArray(f && f.lands) && f.lands.some(l =>
-        normId(l && l.landId) === clean || normId(getLandOldId(l)) === clean
-      );
-      const fMatch = ownerMatch || sapMatch || landMatch;
-
-      if (fMatch) {
-        if (f.owner) matchedOwnerId = f.owner;
-        (f.lands || []).forEach(l => {
-          if (l.landId && !matchedLandIds.includes(l.landId)) matchedLandIds.push(l.landId);
-        });
-      }
-
-      (f.lands || []).forEach(l => {
-        (l.history || []).forEach(h => {
-          if (fMatch) {
-            const d = fmtDateSafe(h.date);
-            if (d) {
-              anyEntry = true;
-              if (d === todayStr) isToday = true;
-              if (d === yestStr) isYest = true;
-            }
-          }
-        });
-      });
-      (f.fieldActivities || []).forEach(act => {
-        if (act && act.activity === "Harvesting") {
-          const aMatch = fMatch || [act.ownerId, act.landId, act.oldLandId].some(x => normId(x) === clean);
-          if (aMatch) {
-            const d = fmtDateSafe(act.date);
-            if (d) {
-              anyEntry = true;
-              if (d === todayStr) isToday = true;
-              if (d === yestStr) isYest = true;
-            }
-          }
-        }
-      });
-    });
-
-    const ownerNote = matchedOwnerId ? ` | Owner ID: ${matchedOwnerId}` : "";
-    const landsNote = matchedLandIds.length ? ` | Land Codes: ${matchedLandIds.join(", ")}` : "";
-
-    if (isToday) return { color: "green", label: "MRG HARVEST GREEN", reason: `ఈరోజు ఉదయం Harvest లో ఉంది${ownerNote}${landsNote}` };
-    if (isYest) return { color: "yellow", label: "YESTERDAY YELLOW", reason: `నిన్న Harvest లో ఉంది${ownerNote}${landsNote}` };
-    if (!anyEntry) return { color: "red", label: "NO HARVEST RED", reason: `Harvesting ఎంట్రీ లేదు${ownerNote}${landsNote}` };
-    return { color: "red", label: "NOT IN MRG RED", reason: `ఈరోజు ఉదయం Harvest లో లేదు${ownerNote}${landsNote}` };
-  }
-
-  window.__nblLinkMorningSap = function (defaultId, entryId, tons, date) {
-    const entered = window.prompt("ఉదయం కొట్టిన Harvest ఉన్న Owner ID (లేదా SAP / Land ID) ఎంటర్ చేయండి:", defaultId || "");
-    if (entered === null) return;
-    const targetId = String(entered || "").trim() || defaultId || "";
-    const res = evalMorning(targetId);
-
-    saveLink(entryId, targetId, {
-      id: targetId,
-      color: res.color,
-      label: res.label,
-      tons: tons,
-      date: date || isoDateOffset(0),
-      updatedAt: Date.now()
-    });
-
-    if (res.color === "green") {
-      const targetEid = normId(entryId);
-      itemsList = itemsList.filter(it => normId(it.id) !== targetEid && !isGreenLinked(it));
-    }
-
-    renderList();
-    const icon = res.color === "green" ? "🟢" : res.color === "yellow" ? "🟡" : "🔴";
-    alert(`${icon} ${res.label}\nEntered ID: ${targetId || "(ఖాళీ)"}\n${res.reason}`);
-  };
-
   function renderList() {
-    const box = document.getElementById("todayReceivedDrawerBox");
     const badge = document.getElementById("todayRecBadgeCount");
-    if (badge) badge.textContent = String(itemsList.length);
-    if (!box) return;
+    const box = document.getElementById("todayReceivedDrawerBox");
 
-    const todayStr = isoDateOffset(0);
-    if (!itemsList.length) {
-      box.innerHTML = `<div style="font-size:12.5px; color:#64748b;">ఈరోజు (${escapeHtml(todayStr)}) పెండింగ్ Kata ఎంట్రీలు ఏమీ లేవు.</div>`;
+    const { bySup1600, byName, myClusters } = getLocalLookup();
+    const hasClusterFilter = myClusters.size > 0 && !showAllClustersFlag;
+
+    const visibleItems = itemsList.filter(item => {
+      if (isGreenLinked(item)) return false;
+      if (!hasClusterFilter) return true;
+
+      const sup1600 = clean1600Token(item.supplierId1600 || item.supplierId || item.sap);
+      const localMatch = (sup1600 && bySup1600.get(normId(sup1600))) || byName.get(normText(item.supplierName));
+      const itemCluster = String((localMatch && localMatch.cluster) || item.cluster || "").trim();
+      if (!itemCluster) return true;
+
+      const cNorm = normText(itemCluster);
+      const cCode = extractClusterCode(itemCluster);
+      return myClusters.has(cNorm) || (cCode && myClusters.has(cCode));
+    });
+
+    if (badge) badge.textContent = String(visibleItems.length);
+    if (!box || box.style.display !== "block") return;
+
+    const filterBarHtml = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+        <span style="font-size:11.5px; font-weight:700; color:#92400e;">${showAllClustersFlag ? "🌐 అన్ని Clusters (Kata)" : "🟢 నా Cluster Kata Slips"}</span>
+        <button id="toggleAllClustersKataBtn" type="button" style="background:#fff; color:#92400e; border:1px solid #f59e0b; border-radius:6px; padding:3px 8px; font-size:11px; font-weight:700; cursor:pointer;">
+          ${showAllClustersFlag ? "నా Cluster మాత్రమే" : "అన్ని Clusters చూపించు"}
+        </button>
+      </div>
+    `;
+
+    if (visibleItems.length === 0) {
+      box.innerHTML = filterBarHtml + `<div style="font-size:12px; color:#78350f;">ఈరోజు కొత్త Kata slips ఏమీ లేవు.</div>`;
+      const tBtn = document.getElementById("toggleAllClustersKataBtn");
+      if (tBtn) tBtn.addEventListener("click", () => { showAllClustersFlag = !showAllClustersFlag; renderList(); });
       return;
     }
 
-    box.innerHTML =
-      `<div style="font-weight:700; color:#92400e; font-size:13px; margin-bottom:4px;">Today Received (${escapeHtml(todayStr)})</div>` +
-      itemsList.map((item, idx) => {
-        const supVal = item.ownerId || item.supplierId || "";
-        const landDisplay = item.landCodes && item.landCodes.length ? ` | Land Codes: ${escapeHtml(item.landCodes.join(", "))}` : "";
-        const safeSup = String(supVal).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-        const safeId = String(item.id).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-        const safeDate = String(item.date).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-        return `
-          <div style="background:#fff; border:1px solid #fde68a; border-radius:8px; padding:8px 10px; margin-top:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:12.5px;">
+    box.innerHTML = filterBarHtml + visibleItems.map(item => {
+      const sup1600 = clean1600Token(item.supplierId1600 || item.supplierId || item.sap);
+      const localMatch = (sup1600 && bySup1600.get(normId(sup1600))) || byName.get(normText(item.supplierName));
+      const displaySupId = sup1600 || (localMatch ? localMatch.supplierId1600 : "") || "1600-N/A";
+      const displaySupName = (localMatch && localMatch.supplierName) || item.supplierName || "Supplier";
+      const displayCluster = (localMatch && localMatch.cluster) || item.cluster || "";
+      const st = statusMap[normId(item.id)] || statusMap[normId(sup1600)] || {};
+      const statusHtml = st.text ? `<div style="font-size:11px; color:#0f766e; font-weight:700; margin-top:4px;">${escapeHtml(st.text)}</div>` : "";
+      const metricsLine = `<div style="font-size:11px; color:#b45309; font-weight:700; margin-top:3px;">${escapeHtml(formatShortBunchMetrics(item))}</div>`;
+
+      return `
+        <div style="background:#fff; border:1px solid #fde68a; border-radius:8px; padding:8px 10px; margin-bottom:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
             <div>
-              <strong>${idx + 1}. Owner ID: ${escapeHtml(supVal || "-")} — ${escapeHtml(item.supplierName || "Supplier")}</strong><br>
-              <span style="color:#475569; font-size:11.5px;">${escapeHtml(item.date)} • ${escapeHtml(item.ccName)}${landDisplay}</span>
+              <div style="font-size:13px; font-weight:700; color:#0f172a;">${escapeHtml(displaySupName)} <span style="color:#64748b; font-size:11px;">(Sup ID: ${escapeHtml(displaySupId)}${displayCluster ? ` • Cl:${escapeHtml(displayCluster)}` : ""})</span></div>
+              <div style="font-size:11.5px; color:#334155;">Kata Wt: <strong>${escapeHtml(item.weight)} T</strong> • Date: ${escapeHtml(item.date)}${item.cc ? ` • CC: ${escapeHtml(item.cc)}` : ""}</div>
+              ${metricsLine}
+              ${statusHtml}
             </div>
-            <div style="display:flex; align-items:center; gap:8px;">
-              <strong style="color:#0f766e;">${Number(item.tons || 0).toFixed(3)} T</strong>
-              <button type="button"
-                onclick="window.__nblLinkMorningSap('${safeSup}', '${safeId}', ${Number(item.tons || 0)}, '${safeDate}')"
-                style="background:#b45309; color:#fff; border:none; border-radius:6px; padding:5px 9px; font-size:11.5px; font-weight:700; cursor:pointer;">
-                🔗 Link Morning Harvest
-              </button>
-            </div>
+            <button type="button" data-link-id="${escapeHtml(item.id)}" style="background:#15803d; color:#fff; border:none; border-radius:6px; padding:6px 10px; font-size:11.5px; font-weight:700; cursor:pointer;">🔗 Link to Harvest</button>
           </div>
-        `;
-      }).join("");
+        </div>
+      `;
+    }).join("");
+
+    const tBtn = document.getElementById("toggleAllClustersKataBtn");
+    if (tBtn) tBtn.addEventListener("click", () => { showAllClustersFlag = !showAllClustersFlag; renderList(); });
+
+    box.querySelectorAll("button[data-link-id]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const found = itemsList.find(x => String(x.id) === String(btn.getAttribute("data-link-id")));
+        if (found) openLinkPrompt(found);
+      });
+    });
   }
 
-  async function fetchSlips() {
-    const { byOwnerId, byAnyId, myClusters } = getLocalLookup();
-    const todayStr = isoDateOffset(0);
-    const urls = [
-      `${DB_URL}/weighbridge_slips.json?t=${Date.now()}`,
-      `${DB_URL}/today_received.json?t=${Date.now()}`
-    ];
+  function openLinkPrompt(item) {
+    const sup1600 = clean1600Token(item.supplierId1600 || item.supplierId || item.sap);
+    const { bySup1600, byName } = getLocalLookup();
+    const localMatch = (sup1600 && bySup1600.get(normId(sup1600))) || byName.get(normText(item.supplierName));
+    const displaySupName = (localMatch && localMatch.supplierName) || item.supplierName || "";
 
-    const collected = [];
-    for (const url of urls) {
-      try {
-        const res = await fetch(url);
-        if (!res.ok) continue;
-        const data = await res.json();
-        if (!data || typeof data !== "object") continue;
+    const list = (Array.isArray(farmers) ? farmers : []).filter(f => {
+      if (!f) return false;
+      const fSup = extract1600SupplierId(f);
+      if (sup1600 && fSup && normId(fSup) === normId(sup1600)) return true;
+      return displaySupName && normText(f.supplier || f.name) === normText(displaySupName);
+    });
 
-        const list = Array.isArray(data) ? data : Object.values(data);
-        list.forEach(node => {
-          if (!node || typeof node !== "object") return;
-          const rawOwner = String(node.ownerId || node.owner || node.farmownerId || "").trim();
-          const supId = String(node.supplierId || node.sapId || node.farmerId || node.code || "").trim();
-          const date = fmtDateSafe(node.date || node.createdDate || todayStr);
-          if (date !== todayStr) return;
-
-          const nidOwner = normId(rawOwner);
-          const nidSup = normId(supId);
-          const localInfo = (nidOwner && byOwnerId.get(nidOwner)) || (nidSup && byAnyId.get(nidSup)) || null;
-          const cCode = extractClusterCode(node.cluster || localInfo?.cluster || "");
-          if (!localInfo && (!cCode || !myClusters.has(cCode))) return;
-
-          const resolvedOwnerId = rawOwner || localInfo?.ownerId || "";
-
-          const candidate = {
-            id: String(node.id || node.slipId || resolvedOwnerId || supId || Math.random()).trim(),
-            ownerId: resolvedOwnerId,
-            supplierId: supId,
-            supplierName: String(node.supplierName || localInfo?.supplierName || "Supplier").trim(),
-            landCodes: localInfo?.landCodes || [],
-            tons: parseFloat(node.tons ?? node.netWeight ?? node.weight ?? 0) || 0,
-            date,
-            ccName: String(node.ccName || node.weighbridge || "Weighbridge").trim()
-          };
-          if (!isGreenLinked(candidate)) collected.push(candidate);
-        });
-      } catch (_) {}
+    if (list.length === 0) {
+      const m = `${displaySupName || sup1600 || item.id} కోసం Farmer/Land దొరకలేదు. Supplier ID (1600...) లేదా పేరు ఎంటర్ చేయండి:`;
+      const ans = window.prompt(m, sup1600 || displaySupName || "");
+      if (!ans || !ans.trim()) return;
+      saveLink(item.id, sup1600, { color: "yellow", text: `🟡 Pending Link (${ans.trim()}) • ${formatShortBunchMetrics(item)}` });
+      renderList();
+      return;
     }
 
-    itemsList = collected;
+    const msg = list.map((f, i) => {
+      const lands = (f.lands || []).map(l => `${l.landId}(${l.area}Ac)`).join(", ");
+      const fSup = extract1600SupplierId(f) || "N/A";
+      return `${i + 1}. ${f.name} [Owner:${f.owner || "-"} | Sup1600:${fSup}] -> ${lands || "No Land"}`;
+    }).join("\n");
+
+    const choice = window.prompt(`దీనిని ఏ Farmer / Land తో Link చేయాలి? (1..${list.length}):\n${msg}`, "1");
+    if (!choice) return;
+    const idx = parseInt(choice.trim(), 10) - 1;
+    const chosenFarmer = list[idx >= 0 && idx < list.length ? idx : 0];
+    if (!chosenFarmer) return;
+
+    const chosenLand = (chosenFarmer.lands && chosenFarmer.lands[0]) ? chosenFarmer.lands[0] : null;
+    const acresVal = chosenLand ? (parseFloat(chosenLand.area) || 0) : 0;
+    const tonsVal = parseFloat(item.weight) || 0;
+    const dateVal = item.date || getTodayStr();
+    const areaManagerVal = getSelectedAreaManager();
+
+    if (chosenLand && tonsVal > 0) {
+      if (!Array.isArray(chosenLand.history)) chosenLand.history = [];
+      const exists = chosenLand.history.some(
+        h => fmtDateSafe(h.date) === fmtDateSafe(dateVal) && Math.abs((parseFloat(h.tons) || 0) - tonsVal) < 0.0001
+      );
+      if (!exists) {
+        chosenLand.history.push({
+          date: dateVal,
+          acres: acresVal,
+          tons: tonsVal,
+          weightBridge: item.cc || "",
+          areaManager: areaManagerVal,
+          isHarvestDone: false,
+          fromKataSlipId: item.id,
+          unripeBunches: Number(item.unripeBunches ?? item.unripe ?? 0) || 0,
+          underRipeBunches: Number(item.underRipeBunches ?? item.underipe ?? item.underRipe ?? 0) || 0,
+          wasteBunches: Number(item.wasteBunches ?? item.waste ?? 0) || 0,
+          longSticks: Number(item.longSticks ?? item.sticks ?? 0) || 0
+        });
+      }
+      if (typeof saveData === "function") saveData();
+    }
+
+    const stObj = {
+      color: "green",
+      text: `🟢 Linked: ${chosenFarmer.name}${chosenLand ? " • " + chosenLand.landId : ""} (${tonsVal} T) • ${formatShortBunchMetrics(item)}`
+    };
+    saveLink(item.id, sup1600, stObj);
+
+    const payload = {
+      id: item.id,
+      kataSlipId: item.id,
+      supplierId: sup1600,
+      supplierId1600: sup1600,
+      supplierName: displaySupName,
+      farmerName: chosenFarmer.name,
+      ownerId: chosenFarmer.owner || "",
+      landId: chosenLand ? chosenLand.landId : "",
+      acres: acresVal,
+      tons: tonsVal,
+      weight: tonsVal,
+      date: dateVal,
+      areaManager: areaManagerVal,
+      cc: item.cc || "",
+      unripeBunches: Number(item.unripeBunches ?? item.unripe ?? 0) || 0,
+      underRipeBunches: Number(item.underRipeBunches ?? item.underipe ?? item.underRipe ?? 0) || 0,
+      wasteBunches: Number(item.wasteBunches ?? item.waste ?? 0) || 0,
+      longSticks: Number(item.longSticks ?? item.sticks ?? 0) || 0,
+      status: "green",
+      statusColor: "green",
+      statusText: stObj.text,
+      linkedAt: new Date().toISOString()
+    };
+
+    const safeKey = encodeURIComponent(String(item.id).replace(/[.#$\[\]\/]/g, "_"));
+    fetch(`${DB_URL}/harvest_kata_links/${safeKey}.json`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }).catch(() => {});
+
     renderList();
   }
 
-  function initPatch() {
+  async function fetchSlips() {
+    try {
+      const res = await fetch(`${DB_URL}/kata_slips.json?t=${Date.now()}`);
+      if (!res.ok) return;
+      const raw = await res.json();
+      const arr = !raw ? [] : (Array.isArray(raw) ? raw : Object.values(raw));
+      const validDates = new Set([isoDateOffset(-1), isoDateOffset(0), isoDateOffset(1)]);
+
+      const parsed = [];
+      for (const r of arr) {
+        if (!r || typeof r !== "object") continue;
+        const d = fmtDateSafe(r.date || r.createdAt || r.timestamp || getTodayStr());
+        if (!validDates.has(d)) continue;
+
+        const w = parseFloat(r.weight ?? r.netWeight ?? r.tons ?? r.qty ?? 0) || 0;
+        const sup1600 = clean1600Token(
+          r.supplierId1600 || r.supplierId || r.sapId || r.sap || r.supplierCode || r.suppCode || ""
+        );
+        const sName = String(r.supplierName || r.farmerName || r.name || "").trim();
+        const sid = String(r.id || r.slipId || r.key || `${sup1600 || sName}_${d}_${w}`);
+
+        if (!sup1600 && !sName && w <= 0) continue;
+
+        parsed.push({
+          id: sid,
+          supplierId1600: sup1600,
+          supplierId: sup1600,
+          supplierName: sName,
+          cluster: String(r.cluster || r.clusterName || r.clusterNo || "").trim(),
+          weight: Number(w.toFixed(3)),
+          date: d,
+          cc: String(r.cc || r.weightBridge || r.weighbridge || r.center || "").trim(),
+          unripeBunches: Number(r.unripeBunches ?? r.unripe ?? 0) || 0,
+          underRipeBunches: Number(r.underRipeBunches ?? r.underipe ?? r.underRipe ?? 0) || 0,
+          wasteBunches: Number(r.wasteBunches ?? r.waste ?? 0) || 0,
+          longSticks: Number(r.longSticks ?? r.sticks ?? 0) || 0
+        });
+      }
+
+      itemsList = parsed;
+      renderList();
+    } catch (_) {}
+  }
+
+  function start() {
     mountButton();
-    setTimeout(fetchSlips, 1200);
+    renderList();
+    fetchSlips();
+    setInterval(fetchSlips, 12000);
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initPatch);
+    document.addEventListener("DOMContentLoaded", start);
   } else {
-    initPatch();
+    start();
   }
 })();
