@@ -4647,3 +4647,319 @@ function saveNewFarmerLand() {
         });
     }, true);
 })();
+// =========================================================
+// LAND PLOT VILLAGE MAP + DRAW BOUNDARY / ROOT + SAVE & VIEW
+// =========================================================
+(function () {
+    if (window.__NBL_PLOT_MAP_LOADED__) return;
+    window.__NBL_PLOT_MAP_LOADED__ = true;
+
+    let mapState = {
+        fIdx: null,
+        lIdx: null,
+        leafletMap: null,
+        layerGroup: null,
+        points: [],
+        village: "",
+        mode: "polygon" // "polygon" or "root"
+    };
+
+    function ensureLeafletAssets(callback) {
+        if (typeof window.L !== "undefined") {
+            callback();
+            return;
+        }
+        if (!document.getElementById("leafletCssLink")) {
+            const link = document.createElement("link");
+            link.id = "leafletCssLink";
+            link.rel = "stylesheet";
+            link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+            document.head.appendChild(link);
+        }
+        if (!document.getElementById("leafletJsScript")) {
+            const script = document.createElement("script");
+            script.id = "leafletJsScript";
+            script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+            script.onload = callback;
+            document.body.appendChild(script);
+        } else {
+            document.getElementById("leafletJsScript").addEventListener("load", callback, { once: true });
+        }
+    }
+
+    function ensurePlotMapModal() {
+        let modal = document.getElementById("nblPlotMapModal");
+        if (modal) return modal;
+
+        modal = document.createElement("div");
+        modal.id = "nblPlotMapModal";
+        modal.style.cssText = "display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:9999; justify-content:center; align-items:center; padding:12px;";
+        modal.innerHTML = `
+            <div style="background:#ffffff; width:100%; max-width:620px; border-radius:12px; padding:16px; box-shadow:0 12px 30px rgba(0,0,0,0.28); max-height:94vh; display:flex; flex-direction:column; gap:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e2e8f0; padding-bottom:8px;">
+                    <div>
+                        <h3 id="plotMapTitle" style="margin:0; font-size:16px; color:#0f172a; font-weight:800;">🗺️ Plot Map & Root</h3>
+                        <div id="plotMapSub" style="font-size:12px; color:#64748b;"></div>
+                    </div>
+                    <button type="button" onclick="closePlotMapModal()" style="width:auto; background:#f1f5f9; color:#0f172a; border:none; border-radius:6px; padding:6px 10px; font-size:15px; font-weight:700; cursor:pointer;">✕</button>
+                </div>
+
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <input type="text" id="plotVillageInput" placeholder="Village / Gramam పేరు (ఉదా: TirumalaDevi Peta)" style="flex:1; min-width:180px; margin-bottom:0; padding:8px 10px; font-size:13px;">
+                    <button type="button" id="plotSearchVillageBtn" style="width:auto; background:#2563eb; padding:8px 12px; font-size:12.5px;">🔍 Search Village</button>
+                    <button type="button" id="plotGpsBtn" style="width:auto; background:#0f766e; padding:8px 12px; font-size:12.5px;">📍 Add GPS</button>
+                </div>
+
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <button type="button" id="plotModePolygonBtn" style="width:auto; background:#16a34a; padding:6px 10px; font-size:12px;">⬠ Plot Boundary</button>
+                    <button type="button" id="plotModeRootBtn" style="width:auto; background:#0284c7; padding:6px 10px; font-size:12px;">〰️ Root Path</button>
+                    <button type="button" id="plotUndoPointBtn" style="width:auto; background:#f59e0b; color:#0f172a; padding:6px 10px; font-size:12px;">↩ Undo</button>
+                    <button type="button" id="plotClearPointsBtn" style="width:auto; background:#dc2626; padding:6px 10px; font-size:12px;">🧹 Clear</button>
+                </div>
+
+                <div id="plotLeafletCanvas" style="width:100%; height:310px; border-radius:10px; border:1px solid #cbd5e1; background:#e2e8f0; z-index:1;"></div>
+
+                <div id="plotMapInfoBar" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px; font-size:12px; color:#334155;">
+                    Map lo touch/click chesi plot points geyandi. Save chesaka malli open chesthe root chupistundi.
+                </div>
+
+                <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between; align-items:center;">
+                    <a id="plotGoogleMapsLink" href="#" target="_blank" rel="noopener noreferrer" style="background:#1e293b; color:#ffffff; text-decoration:none; padding:9px 12px; border-radius:8px; font-size:12.5px; font-weight:700;">🌐 Open in Google Maps</a>
+                    <button type="button" id="plotSaveBtn" style="width:auto; background:#15803d; padding:9px 18px; font-size:13px; font-weight:700;">💾 Save Plot & Root</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        document.getElementById("plotSearchVillageBtn").addEventListener("click", searchVillageOnPlotMap);
+        document.getElementById("plotGpsBtn").addEventListener("click", addCurrentGpsPoint);
+        document.getElementById("plotModePolygonBtn").addEventListener("click", () => setDrawMode("polygon"));
+        document.getElementById("plotModeRootBtn").addEventListener("click", () => setDrawMode("root"));
+        document.getElementById("plotUndoPointBtn").addEventListener("click", undoLastPlotPoint);
+        document.getElementById("plotClearPointsBtn").addEventListener("click", clearAllPlotPoints);
+        document.getElementById("plotSaveBtn").addEventListener("click", savePlotMapData);
+        return modal;
+    }
+
+    function setDrawMode(mode) {
+        mapState.mode = mode === "root" ? "root" : "polygon";
+        const pBtn = document.getElementById("plotModePolygonBtn");
+        const rBtn = document.getElementById("plotModeRootBtn");
+        if (pBtn) pBtn.style.outline = mapState.mode === "polygon" ? "3px solid #0f172a" : "none";
+        if (rBtn) rBtn.style.outline = mapState.mode === "root" ? "3px solid #0f172a" : "none";
+        redrawPlotLayers();
+    }
+
+    function updateGoogleMapsHref() {
+        const linkEl = document.getElementById("plotGoogleMapsLink");
+        if (!linkEl) return;
+        const vText = (document.getElementById("plotVillageInput")?.value || mapState.village || "").trim();
+        if (mapState.points.length >= 2) {
+            const start = mapState.points[0];
+            const end = mapState.points[mapState.points.length - 1];
+            linkEl.href = `https://www.google.com/maps/dir/?api=1&origin=${start.lat},${start.lng}&destination=${end.lat},${end.lng}&travelmode=driving`;
+        } else if (mapState.points.length === 1) {
+            const pt = mapState.points[0];
+            linkEl.href = `https://www.google.com/maps/search/?api=1&query=${pt.lat},${pt.lng}`;
+        } else {
+            const q = encodeURIComponent(vText ? `${vText}, Andhra Pradesh` : "Andhra Pradesh");
+            linkEl.href = `https://www.google.com/maps/search/?api=1&query=${q}`;
+        }
+    }
+
+    function redrawPlotLayers() {
+        if (!mapState.leafletMap || !mapState.layerGroup || typeof window.L === "undefined") return;
+        mapState.layerGroup.clearLayers();
+        const L = window.L;
+        const latLngs = mapState.points.map(p => [p.lat, p.lng]);
+
+        latLngs.forEach((ll, idx) => {
+            L.circleMarker(ll, {
+                radius: 6,
+                color: "#0f172a",
+                weight: 2,
+                fillColor: idx === 0 ? "#16a34a" : (idx === latLngs.length - 1 ? "#dc2626" : "#f59e0b"),
+                fillOpacity: 0.95
+            }).bindTooltip(idx === 0 ? "Start / Root Base" : `Point ${idx + 1}`).addTo(mapState.layerGroup);
+        });
+
+        if (latLngs.length >= 2) {
+            // Saved root / route line always shown
+            L.polyline(latLngs, {
+                color: "#0284c7",
+                weight: 4,
+                dashArray: mapState.mode === "root" ? null : "6,6"
+            }).addTo(mapState.layerGroup);
+        }
+
+        if (latLngs.length >= 3 && mapState.mode === "polygon") {
+            L.polygon(latLngs, {
+                color: "#15803d",
+                weight: 2.5,
+                fillColor: "#22c55e",
+                fillOpacity: 0.25
+            }).addTo(mapState.layerGroup);
+        }
+
+        const infoEl = document.getElementById("plotMapInfoBar");
+        if (infoEl) {
+            const vName = (document.getElementById("plotVillageInput")?.value || mapState.village || "-").trim();
+            infoEl.innerHTML = `<strong>Village:</strong> ${escapeHtml(vName || "-")} | <strong>Points:</strong> ${mapState.points.length} | <strong>Mode:</strong> ${mapState.mode === "root" ? "Root Path" : "Plot Boundary"}`;
+        }
+        updateGoogleMapsHref();
+    }
+
+    async function searchVillageOnPlotMap() {
+        const input = document.getElementById("plotVillageInput");
+        const qRaw = (input ? input.value : "").trim();
+        if (!qRaw) {
+            alert("Village name enter cheyandi!");
+            return;
+        }
+        mapState.village = qRaw;
+        updateGoogleMapsHref();
+
+        try {
+            const query = encodeURIComponent(qRaw.toLowerCase().includes("india") ? qRaw : `${qRaw}, Andhra Pradesh, India`);
+            const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${query}`);
+            const data = await resp.json();
+            if (Array.isArray(data) && data.length > 0) {
+                const lat = parseFloat(data[0].lat);
+                const lon = parseFloat(data[0].lon);
+                if (!isNaN(lat) && !isNaN(lon) && mapState.leafletMap) {
+                    mapState.leafletMap.setView([lat, lon], 15);
+                    if (mapState.points.length === 0) {
+                        mapState.points.push({ lat, lng: lon });
+                        redrawPlotLayers();
+                    }
+                    return;
+                }
+            }
+            alert("Village location kanipinchaledhu. 'Open in Google Maps' click chesi chudandi.");
+        } catch (_) {
+            alert("Village search ki network/internet avasaram.");
+        }
+    }
+
+    function addCurrentGpsPoint() {
+        if (!navigator.geolocation) {
+            alert("Ee browser lo GPS support ledhu.");
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            pos => {
+                const pt = {
+                    lat: Number(pos.coords.latitude.toFixed(6)),
+                    lng: Number(pos.coords.longitude.toFixed(6))
+                };
+                mapState.points.push(pt);
+                if (mapState.leafletMap) {
+                    mapState.leafletMap.setView([pt.lat, pt.lng], 16);
+                }
+                redrawPlotLayers();
+            },
+            () => alert("GPS location permission ivvandi."),
+            { enableHighAccuracy: true, timeout: 10000 }
+        );
+    }
+
+    function undoLastPlotPoint() {
+        if (mapState.points.length > 0) {
+            mapState.points.pop();
+            redrawPlotLayers();
+        }
+    }
+
+    function clearAllPlotPoints() {
+        mapState.points = [];
+        redrawPlotLayers();
+    }
+
+    function savePlotMapData() {
+        const farmer = farmers[mapState.fIdx];
+        const land = farmer && farmer.lands && farmer.lands[mapState.lIdx];
+        if (!land) return;
+
+        const vInput = document.getElementById("plotVillageInput");
+        const villageVal = (vInput ? vInput.value : mapState.village || "").trim();
+        const centerPt = mapState.points.length > 0 ? mapState.points[0] : null;
+
+        land.village = villageVal;
+        land.mapData = {
+            village: villageVal,
+            mode: mapState.mode,
+            points: mapState.points.slice(),
+            rootPoints: mapState.points.slice(),
+            center: centerPt,
+            updatedAt: new Date().toISOString()
+        };
+
+        if (typeof saveData === "function") {
+            saveData();
+        }
+        alert("Plot boundary & root save ayyindi! Malli ekkada open chesina root chupistundi.");
+    }
+
+    window.openPlotMap = function (fIdx, lIdx) {
+        const farmer = farmers[fIdx];
+        const land = farmer && farmer.lands && farmer.lands[lIdx];
+        if (!land) return;
+
+        const modal = ensurePlotMapModal();
+        mapState.fIdx = fIdx;
+        mapState.lIdx = lIdx;
+
+        const saved = land.mapData && typeof land.mapData === "object" ? land.mapData : null;
+        const savedPts = Array.isArray(saved?.points) && saved.points.length > 0
+            ? saved.points
+            : (Array.isArray(saved?.rootPoints) ? saved.rootPoints : []);
+
+        mapState.points = savedPts.map(p => ({ lat: Number(p.lat), lng: Number(p.lng) })).filter(p => !isNaN(p.lat) && !isNaN(p.lng));
+        mapState.village = land.village || saved?.village || farmer.village || "";
+        mapState.mode = saved?.mode === "root" ? "root" : "polygon";
+
+        document.getElementById("plotMapTitle").innerText = `🗺️ Land ID: ${land.landId || ""} (${land.area || 0} Ac)`;
+        document.getElementById("plotMapSub").innerText = `Farmer: ${farmer.name || ""} | Owner ID: ${farmer.owner || "N/A"}`;
+        const vInput = document.getElementById("plotVillageInput");
+        if (vInput) vInput.value = mapState.village;
+
+        modal.style.display = "flex";
+
+        ensureLeafletAssets(() => {
+            const L = window.L;
+            if (!mapState.leafletMap) {
+                mapState.leafletMap = L.map("plotLeafletCanvas").setView([17.15, 81.25], 13);
+                L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                    maxZoom: 19,
+                    attribution: "&copy; OpenStreetMap"
+                }).addTo(mapState.leafletMap);
+                mapState.layerGroup = L.layerGroup().addTo(mapState.leafletMap);
+
+                mapState.leafletMap.on("click", e => {
+                    mapState.points.push({
+                        lat: Number(e.latlng.lat.toFixed(6)),
+                        lng: Number(e.latlng.lng.toFixed(6))
+                    });
+                    redrawPlotLayers();
+                });
+            }
+
+            setTimeout(() => {
+                mapState.leafletMap.invalidateSize();
+                if (mapState.points.length > 0) {
+                    const bounds = L.latLngBounds(mapState.points.map(p => [p.lat, p.lng]));
+                    mapState.leafletMap.fitBounds(bounds.pad(0.25));
+                } else if (mapState.village) {
+                    searchVillageOnPlotMap();
+                }
+                setDrawMode(mapState.mode);
+                redrawPlotLayers();
+            }, 120);
+        });
+    };
+
+    window.closePlotMapModal = function () {
+        const modal = document.getElementById("nblPlotMapModal");
+        if (modal) modal.style.display = "none";
+    };
+})();

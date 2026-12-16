@@ -7,6 +7,98 @@
     <link rel="stylesheet" href="style.css">
     <!-- SheetJS (Excel ఫైల్స్ రీడ్ & రైట్ చేయడానికి) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        /* Kindhaki white wash / extra empty space fix */
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            min-height: 100dvh;
+            background-color: #f1f5f9;
+            overflow-x: hidden;
+        }
+
+        .slide-viewport,
+        .slide-track,
+        .slide-screen,
+        .slide-screen > .container {
+            min-height: 100dvh;
+            background-color: #f1f5f9;
+            box-sizing: border-box;
+        }
+
+        .slide-screen > .container {
+            padding-bottom: 24px;
+        }
+
+        /* Only 10-Days Alerts visible outside; other tools open inside More Tools */
+        .toolbar-strip.compact-alert-strip {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .btn-more-tools-toggle {
+            background-color: #1e293b;
+            color: #ffffff;
+            border: none;
+            border-radius: 10px;
+            padding: 9px 14px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .more-tools-drawer {
+            display: none;
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 12px;
+            padding: 12px 14px;
+            margin-top: 10px;
+            margin-bottom: 14px;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+        }
+
+        .more-tools-drawer.open {
+            display: block;
+        }
+
+        .more-tools-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .more-tools-close-btn {
+            background: #f1f5f9;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 4px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .more-tools-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+    </style>
 </head>
 <body>
 
@@ -67,34 +159,40 @@
                         </div>
                     </div>
 
-                    <!-- బ్యాకప్ & అప్‌లోడ్ ఆప్షన్స్ -->
-                    <div class="toolbar-strip">
-                        <button onclick="exportDataToExcel()" class="btn-export-xl">📥 బ్యాకప్ డౌన్‌లోడ్ (Excel Export)</button>
-                        <label class="btn-import-xl">
-                            📤 బ్యాకప్ అప్‌లోడ్ (Import)
-                            <input type="file" id="importFile" accept=".xlsx, .csv" onchange="importData(event)" style="display:none;">
-                        </label>
-
-                        <div class="date-inline-group">
-                            <input type="date" id="actStartDate" aria-label="Activity Start Date">
-                            <input type="date" id="actEndDate" aria-label="Activity End Date">
-                            <button id="downloadActivityCSV" class="btn-act-csv">📥 Activity CSV</button>
-                        </div>
-
-                        <button onclick="openMonthGardenStatusModal()" class="btn-month-status">📊 Month Garden Status</button>
-
-                        <!-- 10 Days Harvest Alert Icon -->
+                    <!-- Bayata 10-Days Alerts matrame + More Tools toggle -->
+                    <div class="toolbar-strip compact-alert-strip">
                         <div class="alert-pill" onclick="toggleHarvestPopup()">
                             <span title="10 Days Harvest Alerts">🔔 10-Days Alerts</span>
                             <span id="harvestBadgeCount" class="alert-pill-badge">0</span>
                         </div>
+
+                        <button type="button" id="toggleMoreToolsBtn" class="btn-more-tools-toggle" onclick="toggleMoreToolsDrawer()">
+                            🛠️ More Tools ▾
+                        </button>
                     </div>
 
-                    <!-- ఎక్సెల్ ఫైల్ అప్‌లోడ్ సెక్షన్ -->
-                    <div class="formBox">
-                        <h2>Excel / CSV File Upload</h2>
-                        <input type="file" id="excelFileInput" accept=".xlsx, .xls, .csv">
-                        <button id="importBtn" style="margin-top:10px;">Upload & Import Data</button>
+                    <!-- Touch chesthe lopala open ayye tools (Backup / Import, Activity CSV, Month Garden Status) -->
+                    <div id="moreToolsDrawer" class="more-tools-drawer">
+                        <div class="more-tools-header">
+                            <span>🛠️ Backup, Activity CSV & Garden Status</span>
+                            <button type="button" class="more-tools-close-btn" onclick="toggleMoreToolsDrawer(false)">✕ Close</button>
+                        </div>
+
+                        <div class="more-tools-grid">
+                            <button onclick="exportDataToExcel()" class="btn-export-xl">📥 బ్యాకప్ డౌన్‌లోడ్ (Excel Export)</button>
+                            <label class="btn-import-xl">
+                                📤 బ్యాకప్ అప్‌లోడ్ (Import)
+                                <input type="file" id="importFile" accept=".xlsx, .csv" onchange="importData(event)" style="display:none;">
+                            </label>
+
+                            <div class="date-inline-group">
+                                <input type="date" id="actStartDate" aria-label="Activity Start Date">
+                                <input type="date" id="actEndDate" aria-label="Activity End Date">
+                                <button id="downloadActivityCSV" class="btn-act-csv">📥 Activity CSV</button>
+                            </div>
+
+                            <button onclick="openMonthGardenStatusModal()" class="btn-month-status">📊 Month Garden Status</button>
+                        </div>
                     </div>
 
                     <!-- హార్వెస్ట్ ఎంట్రీ ఫారమ్ -->
@@ -224,6 +322,24 @@
         </div>
     </div>
 
+    <script>
+        function toggleMoreToolsDrawer(forceOpen) {
+            const drawer = document.getElementById("moreToolsDrawer");
+            const btn = document.getElementById("toggleMoreToolsBtn");
+            if (!drawer) return;
+            const nextState = typeof forceOpen === "boolean"
+                ? forceOpen
+                : !drawer.classList.contains("open");
+            drawer.classList.toggle("open", nextState);
+            if (btn) {
+                btn.innerHTML = nextState ? "🛠️ More Tools ▴" : "🛠️ More Tools ▾";
+            }
+        }
+
+        function toggleBackupImportSection(forceOpen) {
+            toggleMoreToolsDrawer(typeof forceOpen === "boolean" ? forceOpen : true);
+        }
+    </script>
     <script src="script.js"></script>
     <!-- FA డేటాను క్లౌడ్‌లోకి పంపే కోడ్ -->
     <script type="module">
