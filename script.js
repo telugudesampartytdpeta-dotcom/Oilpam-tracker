@@ -141,6 +141,9 @@ function getLandSurveyNumber(land, farmer) {
             land.surveyNo ??
             land.survey_no ??
             land.survey_number ??
+            land["Land Survey No"] ??
+            land["Land Survey No."] ??
+            land["Land Survey Number"] ??
             land["Survey Number"] ??
             land["Survey No"] ??
             land["Survey No."] ??
@@ -154,12 +157,19 @@ function getLandSurveyNumber(land, farmer) {
             farmer.surveyNo ??
             farmer.survey_no ??
             farmer.survey_number ??
+            farmer["Land Survey No"] ??
+            farmer["Land Survey No."] ??
+            farmer["Land Survey Number"] ??
+            farmer["Survey Number"] ??
+            farmer["Survey No"] ??
+            farmer["Survey No."] ??
             ""
         ).trim();
         if (fDirect) return fDirect;
     }
     return "";
 }
+
 
 function getSelectedAreaManager() {
     const sel = document.getElementById("harvestAreaManager");
