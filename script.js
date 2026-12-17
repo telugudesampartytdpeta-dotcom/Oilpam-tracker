@@ -4646,320 +4646,970 @@ function saveNewFarmerLand() {
             btn.textContent = "Upload All Clusters (FA + Admin + Kata)";
         });
     }, true);
-})();
-// =========================================================
-// LAND PLOT VILLAGE MAP + DRAW BOUNDARY / ROOT + SAVE & VIEW
-// =========================================================
+})()
+function bindHarvestButtons() {
+  const candidates = document.querySelectorAll("button, a, div[role='button'], span[role='button']");
+  candidates.forEach((el) => {
+    if (!el || !el.parentNode || el.closest("#psPlotModal") || el.closest("#nblTurfModal")) return;
+    if (el.closest("form")) return;
+    if (el.dataset.psBound === "1" || el.dataset.psMap === "1") return;
+
+    const parent = el.parentNode;
+    if (parent.querySelector("button[data-ps-map='1']")) {
+      el.dataset.psBound = "1";
+      return;
+    }
+
+    const oc = el.getAttribute("onclick") || "";
+    const txt = (el.innerText || el.textContent || "").trim().toLowerCase();
+
+    if (oc.toLowerCase().includes("saveharvest") || txt.includes("save harvest")) return;
+
+    const idxMatch = oc.match(/(\d+)\s*,\s*(\d+)/);
+    const isHarvest =
+      Boolean(idxMatch) ||
+      oc.toLowerCase().includes("harvest") ||
+      txt.includes("harvest");
+
+    if (!isHarvest) return;
+
+    el.dataset.psBound = "1";
+
+    const fIdx = idxMatch ? Number(idxMatch[1]) : 0;
+    const lIdx = idxMatch ? Number(idxMatch[2]) : 0;
+
+    const mapBtn = document.createElement("button");
+    mapBtn.type = "button";
+    mapBtn.dataset.psMap = "1";
+    mapBtn.innerHTML = "🗺️<br>Map";
+    mapBtn.style.cssText =
+      "display:inline-flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;" +
+      "background:#eff6ff!important;color:#1d4ed8!important;border:1px solid #93c5fd!important;" +
+      "padding:5px 10px!important;border-radius:6px!important;cursor:pointer!important;" +
+      "font-size:11px!important;font-weight:700!important;line-height:1.15!important;margin-left:4px!important;";
+
+    mapBtn.onclick = (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof window.openPlotMap === "function") {
+        window.openPlotMap(fIdx, lIdx);
+      }
+    };
+
+    parent.insertBefore(mapBtn, el.nextSibling);
+  });
+}
+
 (function () {
-    if (window.__NBL_PLOT_MAP_LOADED__) return;
-    window.__NBL_PLOT_MAP_LOADED__ = true;
+  if (window.__NBL_MAP_FIXED_V10__) return;
+  window.__NBL_MAP_FIXED_V10__ = true;
 
-    let mapState = {
-        fIdx: null,
-        lIdx: null,
-        leafletMap: null,
-        layerGroup: null,
-        points: [],
-        village: "",
-        mode: "polygon" // "polygon" or "root"
+  const PLOT_COLOR_KEY = "nbl_oilpalm_plot_color";
+  const BOUND_COLOR_KEY = "nbl_main_bound_color";
+
+  const st = {
+    fIdx: 0,
+    lIdx: 0,
+    plotKey: "default_plot",
+    map: null,
+    activeMode: null,
+    tempPoints: [],
+    tempMarkers: [],
+    tempPolygon: null,
+    savedLayers: [],
+    routeRoadLayer: null,
+    routeDirectLayer: null,
+    userMarker: null,
+    mainBoundary: null,
+    plots: [],
+    editingTarget: null,
+    editHandles: [],
+    editPreviewPolygon: null,
+    plotColor: localStorage.getItem(PLOT_COLOR_KEY) || "#1b5e20",
+    boundColor: localStorage.getItem(BOUND_COLOR_KEY) || "#00f5d4"
+  };
+
+  function hideDuplicateModals() {
+    const oldModal = document.getElementById("psPlotModal");
+    if (oldModal) {
+      oldModal.style.display = "none";
+    }
+    document.querySelectorAll("form button[data-ps-map='1']").forEach((b) => b.remove());
+  }
+
+  function ensureCssAndLibs(done) {
+    if (!document.getElementById("tmCssV10")) {
+      const s = document.createElement("style");
+      s.id = "tmCssV10";
+      s.textContent = `
+        #nblTurfModal * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+        #nblTurfModal .tm-header {
+          display:flex; align-items:center; justify-content:space-between; gap:6px;
+          background:#0f291e; padding:6px 8px; border-bottom:1px solid rgba(255,255,255,0.12);
+        }
+        #nblTurfModal .tm-tabs { display:flex; gap:6px; flex:1; }
+        #nblTurfModal .tm-tab {
+          flex:1; padding:7px 8px; border-radius:7px; border:1px solid rgba(255,255,255,0.14);
+          font-size:12px; font-weight:700; background:#1e4635; color:#ecfdf5; cursor:pointer;
+          white-space:nowrap;
+        }
+        #nblTurfModal .tm-tab.active { background:#ffb703; color:#111827; border-color:#ffb703; }
+        #nblTurfModal .tm-close {
+          width:34px!important; height:34px!important; border-radius:7px; border:none;
+          background:#dc2626; color:#fff; font-size:14px; font-weight:700; cursor:pointer;
+          display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
+        }
+        #nblTurfModal .tm-slide { display:none; flex:1; flex-direction:column; overflow-y:auto; width:100%; }
+        #nblTurfModal .tm-slide.active { display:flex; }
+        #nblTurfModal .tm-top-bar {
+          background:#16382b; color:#fff; padding:5px 6px;
+          display:flex; align-items:center; justify-content:space-between; gap:4px;
+          overflow-x:auto; scrollbar-width:none;
+        }
+        #nblTurfModal .tm-top-bar::-webkit-scrollbar { display:none; }
+        #nblTurfModal .tm-top-bar button {
+          padding:5px 6.5px; font-size:10.5px; border-radius:6px; border:none;
+          font-weight:700; cursor:pointer; white-space:nowrap; width:auto!important; flex-shrink:1;
+          letter-spacing:-0.2px;
+        }
+        #nblTurfModal .tm-active-mode { outline:2px solid #fff; box-shadow:0 0 0 2px #ffb703; }
+        #nblTurfModal .tm-colors {
+          display:inline-flex; align-items:center; gap:3px;
+          background:rgba(255,255,255,0.1); padding:2px 4px; border-radius:6px; flex-shrink:0;
+        }
+        #nblTurfModal .tm-colors input[type="color"] {
+          width:19px; height:19px; padding:0; border:1px solid #fff; border-radius:3px; cursor:pointer; background:none;
+        }
+        #nblTurfModal .tm-edit-bar {
+          background:#fef3c7; color:#78350f; padding:6px 10px; display:none;
+          gap:8px; align-items:center; justify-content:space-between;
+          border-bottom:1px solid #fde68a; font-size:12px; font-weight:700;
+        }
+        #nblTurfModal .tm-bottom-bar {
+          background:#ffffff; padding:8px 10px; border-top:1px solid #e5e7eb;
+          display:flex; gap:8px; align-items:center; justify-content:space-between; font-size:12px;
+        }
+        #nblTurfModal .tm-card {
+          background:#fff; margin:10px; padding:12px; border-radius:10px;
+          box-shadow:0 1px 4px rgba(0,0,0,0.08);
+        }
+        #nblTurfModal table { width:100%; border-collapse:collapse; font-size:12.5px; }
+        #nblTurfModal th, #nblTurfModal td { border-bottom:1px solid #eee; padding:7px 5px; text-align:left; }
+        .tm-color-dot { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:6px; vertical-align:middle; border:1px solid #444; }
+        .tm-badge-bound { background:#e0f2fe; color:#075985; padding:4px 8px; border-radius:6px; font-weight:700; font-size:12px; }
+        .tm-edit-handle { background:#fff; border:3px solid #d90429; border-radius:50%; width:18px; height:18px; box-shadow:0 0 4px rgba(0,0,0,0.6); }
+      `;
+      document.head.appendChild(s);
+    }
+
+    if (!document.getElementById("tmLeafletCssV10")) {
+      const l = document.createElement("link");
+      l.id = "tmLeafletCssV10";
+      l.rel = "stylesheet";
+      l.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+      document.head.appendChild(l);
+    }
+
+    function loadJs(id, url, okFn, next) {
+      if (okFn()) return next(true);
+      let sc = document.getElementById(id);
+      if (!sc) {
+        sc = document.createElement("script");
+        sc.id = id;
+        sc.src = url;
+        sc.onload = () => setTimeout(() => next(okFn()), 50);
+        sc.onerror = () => next(false);
+        document.head.appendChild(sc);
+      } else {
+        const timer = setInterval(() => {
+          if (okFn()) {
+            clearInterval(timer);
+            next(true);
+          }
+        }, 100);
+        setTimeout(() => {
+          clearInterval(timer);
+          next(okFn());
+        }, 5000);
+      }
+    }
+
+    loadJs("tmLeafletJsV10", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", () => Boolean(window.L && window.L.map), (r1) => {
+      if (!r1) return done(false);
+      loadJs("tmTurfJsV10", "https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js", () => Boolean(window.turf && window.turf.polygon), (r2) => {
+        done(r1 && r2);
+      });
+    });
+  }
+
+  function calcMetrics(latlngs) {
+    if (!Array.isArray(latlngs) || latlngs.length < 3 || !window.turf) {
+      return { sqMeters: 0, acres: 0, centerLat: 0, centerLng: 0 };
+    }
+    const coords = latlngs.map((p) => [p[1], p[0]]);
+    coords.push(coords[0]);
+    const poly = window.turf.polygon([coords]);
+    const sqMeters = window.turf.area(poly);
+    const acres = +(sqMeters / 4046.8564224).toFixed(3);
+    const center = window.turf.center(poly).geometry.coordinates;
+    return {
+      sqMeters: +sqMeters.toFixed(2),
+      acres,
+      centerLat: +center[1].toFixed(6),
+      centerLng: +center[0].toFixed(6)
     };
+  }
 
-    function ensureLeafletAssets(callback) {
-        if (typeof window.L !== "undefined") {
-            callback();
-            return;
-        }
-        if (!document.getElementById("leafletCssLink")) {
-            const link = document.createElement("link");
-            link.id = "leafletCssLink";
-            link.rel = "stylesheet";
-            link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-            document.head.appendChild(link);
-        }
-        if (!document.getElementById("leafletJsScript")) {
-            const script = document.createElement("script");
-            script.id = "leafletJsScript";
-            script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-            script.onload = callback;
-            document.body.appendChild(script);
-        } else {
-            document.getElementById("leafletJsScript").addEventListener("load", callback, { once: true });
-        }
+  function getTargetPlotCenter(targetPlotId = null) {
+    if (targetPlotId) {
+      const p = st.plots.find((item) => item.id === targetPlotId);
+      if (p) {
+        if (p.centerLat && p.centerLng) return { lat: p.centerLat, lng: p.centerLng, label: "Oil Palm Plot" };
+        const m = calcMetrics(p.points);
+        if (m.centerLat && m.centerLng) return { lat: m.centerLat, lng: m.centerLng, label: "Oil Palm Plot" };
+      }
     }
-
-    function ensurePlotMapModal() {
-        let modal = document.getElementById("nblPlotMapModal");
-        if (modal) return modal;
-
-        modal = document.createElement("div");
-        modal.id = "nblPlotMapModal";
-        modal.style.cssText = "display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:9999; justify-content:center; align-items:center; padding:12px;";
-        modal.innerHTML = `
-            <div style="background:#ffffff; width:100%; max-width:620px; border-radius:12px; padding:16px; box-shadow:0 12px 30px rgba(0,0,0,0.28); max-height:94vh; display:flex; flex-direction:column; gap:10px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e2e8f0; padding-bottom:8px;">
-                    <div>
-                        <h3 id="plotMapTitle" style="margin:0; font-size:16px; color:#0f172a; font-weight:800;">🗺️ Plot Map & Root</h3>
-                        <div id="plotMapSub" style="font-size:12px; color:#64748b;"></div>
-                    </div>
-                    <button type="button" onclick="closePlotMapModal()" style="width:auto; background:#f1f5f9; color:#0f172a; border:none; border-radius:6px; padding:6px 10px; font-size:15px; font-weight:700; cursor:pointer;">✕</button>
-                </div>
-
-                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                    <input type="text" id="plotVillageInput" placeholder="Village / Gramam పేరు (ఉదా: TirumalaDevi Peta)" style="flex:1; min-width:180px; margin-bottom:0; padding:8px 10px; font-size:13px;">
-                    <button type="button" id="plotSearchVillageBtn" style="width:auto; background:#2563eb; padding:8px 12px; font-size:12.5px;">🔍 Search Village</button>
-                    <button type="button" id="plotGpsBtn" style="width:auto; background:#0f766e; padding:8px 12px; font-size:12.5px;">📍 Add GPS</button>
-                </div>
-
-                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                    <button type="button" id="plotModePolygonBtn" style="width:auto; background:#16a34a; padding:6px 10px; font-size:12px;">⬠ Plot Boundary</button>
-                    <button type="button" id="plotModeRootBtn" style="width:auto; background:#0284c7; padding:6px 10px; font-size:12px;">〰️ Root Path</button>
-                    <button type="button" id="plotUndoPointBtn" style="width:auto; background:#f59e0b; color:#0f172a; padding:6px 10px; font-size:12px;">↩ Undo</button>
-                    <button type="button" id="plotClearPointsBtn" style="width:auto; background:#dc2626; padding:6px 10px; font-size:12px;">🧹 Clear</button>
-                </div>
-
-                <div id="plotLeafletCanvas" style="width:100%; height:310px; border-radius:10px; border:1px solid #cbd5e1; background:#e2e8f0; z-index:1;"></div>
-
-                <div id="plotMapInfoBar" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px; font-size:12px; color:#334155;">
-                    Map lo touch/click chesi plot points geyandi. Save chesaka malli open chesthe root chupistundi.
-                </div>
-
-                <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between; align-items:center;">
-                    <a id="plotGoogleMapsLink" href="#" target="_blank" rel="noopener noreferrer" style="background:#1e293b; color:#ffffff; text-decoration:none; padding:9px 12px; border-radius:8px; font-size:12.5px; font-weight:700;">🌐 Open in Google Maps</a>
-                    <button type="button" id="plotSaveBtn" style="width:auto; background:#15803d; padding:9px 18px; font-size:13px; font-weight:700;">💾 Save Plot & Root</button>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(modal);
-
-        document.getElementById("plotSearchVillageBtn").addEventListener("click", searchVillageOnPlotMap);
-        document.getElementById("plotGpsBtn").addEventListener("click", addCurrentGpsPoint);
-        document.getElementById("plotModePolygonBtn").addEventListener("click", () => setDrawMode("polygon"));
-        document.getElementById("plotModeRootBtn").addEventListener("click", () => setDrawMode("root"));
-        document.getElementById("plotUndoPointBtn").addEventListener("click", undoLastPlotPoint);
-        document.getElementById("plotClearPointsBtn").addEventListener("click", clearAllPlotPoints);
-        document.getElementById("plotSaveBtn").addEventListener("click", savePlotMapData);
-        return modal;
+    if (st.mainBoundary) {
+      if (st.mainBoundary.centerLat && st.mainBoundary.centerLng) {
+        return { lat: st.mainBoundary.centerLat, lng: st.mainBoundary.centerLng, label: "Main Boundary" };
+      }
+      const m = calcMetrics(st.mainBoundary.points);
+      if (m.centerLat && m.centerLng) return { lat: m.centerLat, lng: m.centerLng, label: "Main Boundary" };
     }
-
-    function setDrawMode(mode) {
-        mapState.mode = mode === "root" ? "root" : "polygon";
-        const pBtn = document.getElementById("plotModePolygonBtn");
-        const rBtn = document.getElementById("plotModeRootBtn");
-        if (pBtn) pBtn.style.outline = mapState.mode === "polygon" ? "3px solid #0f172a" : "none";
-        if (rBtn) rBtn.style.outline = mapState.mode === "root" ? "3px solid #0f172a" : "none";
-        redrawPlotLayers();
+    if (st.plots.length > 0) {
+      const p0 = st.plots[0];
+      if (p0.centerLat && p0.centerLng) return { lat: p0.centerLat, lng: p0.centerLng, label: "Oil Palm Plot #1" };
+      const m = calcMetrics(p0.points);
+      if (m.centerLat && m.centerLng) return { lat: m.centerLat, lng: m.centerLng, label: "Oil Palm Plot #1" };
     }
+    return null;
+  }
 
-    function updateGoogleMapsHref() {
-        const linkEl = document.getElementById("plotGoogleMapsLink");
-        if (!linkEl) return;
-        const vText = (document.getElementById("plotVillageInput")?.value || mapState.village || "").trim();
-        if (mapState.points.length >= 2) {
-            const start = mapState.points[0];
-            const end = mapState.points[mapState.points.length - 1];
-            linkEl.href = `https://www.google.com/maps/dir/?api=1&origin=${start.lat},${start.lng}&destination=${end.lat},${end.lng}&travelmode=driving`;
-        } else if (mapState.points.length === 1) {
-            const pt = mapState.points[0];
-            linkEl.href = `https://www.google.com/maps/search/?api=1&query=${pt.lat},${pt.lng}`;
-        } else {
-            const q = encodeURIComponent(vText ? `${vText}, Andhra Pradesh` : "Andhra Pradesh");
-            linkEl.href = `https://www.google.com/maps/search/?api=1&query=${q}`;
-        }
+  function clearRouteLayers() {
+    if (st.routeRoadLayer && st.map) {
+      st.map.removeLayer(st.routeRoadLayer);
+      st.routeRoadLayer = null;
     }
-
-    function redrawPlotLayers() {
-        if (!mapState.leafletMap || !mapState.layerGroup || typeof window.L === "undefined") return;
-        mapState.layerGroup.clearLayers();
-        const L = window.L;
-        const latLngs = mapState.points.map(p => [p.lat, p.lng]);
-
-        latLngs.forEach((ll, idx) => {
-            L.circleMarker(ll, {
-                radius: 6,
-                color: "#0f172a",
-                weight: 2,
-                fillColor: idx === 0 ? "#16a34a" : (idx === latLngs.length - 1 ? "#dc2626" : "#f59e0b"),
-                fillOpacity: 0.95
-            }).bindTooltip(idx === 0 ? "Start / Root Base" : `Point ${idx + 1}`).addTo(mapState.layerGroup);
-        });
-
-        if (latLngs.length >= 2) {
-            // Saved root / route line always shown
-            L.polyline(latLngs, {
-                color: "#0284c7",
-                weight: 4,
-                dashArray: mapState.mode === "root" ? null : "6,6"
-            }).addTo(mapState.layerGroup);
-        }
-
-        if (latLngs.length >= 3 && mapState.mode === "polygon") {
-            L.polygon(latLngs, {
-                color: "#15803d",
-                weight: 2.5,
-                fillColor: "#22c55e",
-                fillOpacity: 0.25
-            }).addTo(mapState.layerGroup);
-        }
-
-        const infoEl = document.getElementById("plotMapInfoBar");
-        if (infoEl) {
-            const vName = (document.getElementById("plotVillageInput")?.value || mapState.village || "-").trim();
-            infoEl.innerHTML = `<strong>Village:</strong> ${escapeHtml(vName || "-")} | <strong>Points:</strong> ${mapState.points.length} | <strong>Mode:</strong> ${mapState.mode === "root" ? "Root Path" : "Plot Boundary"}`;
-        }
-        updateGoogleMapsHref();
+    if (st.routeDirectLayer && st.map) {
+      st.map.removeLayer(st.routeDirectLayer);
+      st.routeDirectLayer = null;
     }
+  }
 
-    async function searchVillageOnPlotMap() {
-        const input = document.getElementById("plotVillageInput");
-        const qRaw = (input ? input.value : "").trim();
-        if (!qRaw) {
-            alert("Village name enter cheyandi!");
-            return;
-        }
-        mapState.village = qRaw;
-        updateGoogleMapsHref();
+  function formatDist(meters) {
+    if (!Number.isFinite(meters) || meters <= 0) return "";
+    return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(2)} km`;
+  }
 
-        try {
-            const query = encodeURIComponent(qRaw.toLowerCase().includes("india") ? qRaw : `${qRaw}, Andhra Pradesh, India`);
-            const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${query}`);
-            const data = await resp.json();
-            if (Array.isArray(data) && data.length > 0) {
-                const lat = parseFloat(data[0].lat);
-                const lon = parseFloat(data[0].lon);
-                if (!isNaN(lat) && !isNaN(lon) && mapState.leafletMap) {
-                    mapState.leafletMap.setView([lat, lon], 15);
-                    if (mapState.points.length === 0) {
-                        mapState.points.push({ lat, lng: lon });
-                        redrawPlotLayers();
-                    }
-                    return;
-                }
-            }
-            alert("Village location kanipinchaledhu. 'Open in Google Maps' click chesi chudandi.");
-        } catch (_) {
-            alert("Village search ki network/internet avasaram.");
-        }
+  function routeToSavedPlot(targetPlotId = null) {
+    goToSlide(1);
+    const dest = getTargetPlotCenter(targetPlotId);
+    const status = document.getElementById("tmStatusText");
+    if (!dest) {
+      if (status) status.textContent = "ముందు Plot లేదా Boundary గీసి Save చేయండి";
+      return;
     }
+    if (!navigator.geolocation) {
+      if (status) status.textContent = "ఈ device లో GPS అందుబాటులో లేదు";
+      return;
+    }
+    if (status) status.textContent = "2 route options (Road & Direct) సిద్ధం చేస్తోంది...";
 
-    function addCurrentGpsPoint() {
-        if (!navigator.geolocation) {
-            alert("Ee browser lo GPS support ledhu.");
-            return;
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const userPt = [pos.coords.latitude, pos.coords.longitude];
+        const destPt = [dest.lat, dest.lng];
+        if (!st.map || !window.L) return;
+
+        clearRouteLayers();
+        if (st.userMarker) {
+          st.map.removeLayer(st.userMarker);
+          st.userMarker = null;
         }
-        navigator.geolocation.getCurrentPosition(
-            pos => {
-                const pt = {
-                    lat: Number(pos.coords.latitude.toFixed(6)),
-                    lng: Number(pos.coords.longitude.toFixed(6))
-                };
-                mapState.points.push(pt);
-                if (mapState.leafletMap) {
-                    mapState.leafletMap.setView([pt.lat, pt.lng], 16);
-                }
-                redrawPlotLayers();
-            },
-            () => alert("GPS location permission ivvandi."),
-            { enableHighAccuracy: true, timeout: 10000 }
+
+        st.userMarker = L.circleMarker(userPt, {
+          radius: 7,
+          color: "#fff",
+          weight: 2,
+          fillColor: "#2563eb",
+          fillOpacity: 1
+        }).addTo(st.map).bindPopup("మీరు ఇక్కడ ఉన్నారు");
+
+        // Route Option 2: Direct / Shortcut path (dashed sky-blue)
+        let directMeters = 0;
+        if (window.turf && typeof window.turf.distance === "function") {
+          directMeters = window.turf.distance([userPt[1], userPt[0]], [destPt[1], destPt[0]], { units: "meters" });
+        }
+        const directText = formatDist(directMeters);
+        const gmapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${userPt[0]},${userPt[1]}&destination=${destPt[0]},${destPt[1]}&travelmode=driving`;
+
+        st.routeDirectLayer = L.polyline([userPt, destPt], {
+          color: "#0ea5e9",
+          weight: 3.5,
+          dashArray: "8, 7"
+        }).addTo(st.map).bindPopup(
+          `<b>Route 2: Direct / Short Path</b>${directText ? `<br>దూరం: <b>${directText}</b>` : ""}<br><br>` +
+          `<a href="${gmapsUrl}" target="_blank" rel="noopener" style="display:inline-block;background:#0284c7;color:#fff;padding:6px 10px;border-radius:5px;text-decoration:none;font-weight:700;">🧭 Google Maps లో తెరువు</a>`
         );
-    }
 
-    function undoLastPlotPoint() {
-        if (mapState.points.length > 0) {
-            mapState.points.pop();
-            redrawPlotLayers();
-        }
-    }
-
-    function clearAllPlotPoints() {
-        mapState.points = [];
-        redrawPlotLayers();
-    }
-
-    function savePlotMapData() {
-        const farmer = farmers[mapState.fIdx];
-        const land = farmer && farmer.lands && farmer.lands[mapState.lIdx];
-        if (!land) return;
-
-        const vInput = document.getElementById("plotVillageInput");
-        const villageVal = (vInput ? vInput.value : mapState.village || "").trim();
-        const centerPt = mapState.points.length > 0 ? mapState.points[0] : null;
-
-        land.village = villageVal;
-        land.mapData = {
-            village: villageVal,
-            mode: mapState.mode,
-            points: mapState.points.slice(),
-            rootPoints: mapState.points.slice(),
-            center: centerPt,
-            updatedAt: new Date().toISOString()
-        };
-
-        if (typeof saveData === "function") {
-            saveData();
-        }
-        alert("Plot boundary & root save ayyindi! Malli ekkada open chesina root chupistundi.");
-    }
-
-    window.openPlotMap = function (fIdx, lIdx) {
-        const farmer = farmers[fIdx];
-        const land = farmer && farmer.lands && farmer.lands[lIdx];
-        if (!land) return;
-
-        const modal = ensurePlotMapModal();
-        mapState.fIdx = fIdx;
-        mapState.lIdx = lIdx;
-
-        const saved = land.mapData && typeof land.mapData === "object" ? land.mapData : null;
-        const savedPts = Array.isArray(saved?.points) && saved.points.length > 0
-            ? saved.points
-            : (Array.isArray(saved?.rootPoints) ? saved.rootPoints : []);
-
-        mapState.points = savedPts.map(p => ({ lat: Number(p.lat), lng: Number(p.lng) })).filter(p => !isNaN(p.lat) && !isNaN(p.lng));
-        mapState.village = land.village || saved?.village || farmer.village || "";
-        mapState.mode = saved?.mode === "root" ? "root" : "polygon";
-
-        document.getElementById("plotMapTitle").innerText = `🗺️ Land ID: ${land.landId || ""} (${land.area || 0} Ac)`;
-        document.getElementById("plotMapSub").innerText = `Farmer: ${farmer.name || ""} | Owner ID: ${farmer.owner || "N/A"}`;
-        const vInput = document.getElementById("plotVillageInput");
-        if (vInput) vInput.value = mapState.village;
-
-        modal.style.display = "flex";
-
-        ensureLeafletAssets(() => {
-            const L = window.L;
-            if (!mapState.leafletMap) {
-                mapState.leafletMap = L.map("plotLeafletCanvas").setView([17.15, 81.25], 13);
-                L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-                    maxZoom: 19,
-                    attribution: "&copy; OpenStreetMap"
-                }).addTo(mapState.leafletMap);
-                mapState.layerGroup = L.layerGroup().addTo(mapState.leafletMap);
-
-                mapState.leafletMap.on("click", e => {
-                    mapState.points.push({
-                        lat: Number(e.latlng.lat.toFixed(6)),
-                        lng: Number(e.latlng.lng.toFixed(6))
-                    });
-                    redrawPlotLayers();
-                });
+        // Route Option 1: Road route via OSRM (solid orange)
+        let roadCoords = [userPt, destPt];
+        let roadText = "";
+        let minsText = "";
+        try {
+          const url = `https://router.project-osrm.org/route/v1/driving/${userPt[1]},${userPt[0]};${destPt[1]},${destPt[0]}?overview=full&geometries=geojson`;
+          const res = await fetch(url);
+          if (res.ok) {
+            const json = await res.json();
+            const rt = json && json.routes && json.routes[0];
+            if (rt && rt.geometry && Array.isArray(rt.geometry.coordinates) && rt.geometry.coordinates.length > 1) {
+              roadCoords = rt.geometry.coordinates.map((c) => [c[1], c[0]]);
+              roadText = formatDist(rt.distance);
+              const mins = Math.max(1, Math.round(rt.duration / 60));
+              minsText = `${mins} min`;
             }
+          }
+        } catch (_) {}
 
-            setTimeout(() => {
-                mapState.leafletMap.invalidateSize();
-                if (mapState.points.length > 0) {
-                    const bounds = L.latLngBounds(mapState.points.map(p => [p.lat, p.lng]));
-                    mapState.leafletMap.fitBounds(bounds.pad(0.25));
-                } else if (mapState.village) {
-                    searchVillageOnPlotMap();
-                }
-                setDrawMode(mapState.mode);
-                redrawPlotLayers();
-            }, 120);
-        });
+        st.routeRoadLayer = L.polyline(roadCoords, {
+          color: "#f97316",
+          weight: 4.5
+        }).addTo(st.map).bindPopup(
+          `<b>Route 1: Road Route (${dest.label})</b>` +
+          `${roadText ? `<br>దూరం: <b>${roadText}</b>${minsText ? ` (${minsText})` : ""}` : ""}` +
+          `${directText ? `<br><span style="color:#0284c7;">Route 2 Direct: <b>${directText}</b></span>` : ""}<br><br>` +
+          `<a href="${gmapsUrl}" target="_blank" rel="noopener" style="display:inline-block;background:#16a34a;color:#fff;padding:6px 10px;border-radius:5px;text-decoration:none;font-weight:700;">🧭 Google Maps లో Route తెరువు</a>`
+        ).openPopup();
+
+        const boundsGroup = L.featureGroup([st.routeRoadLayer, st.routeDirectLayer]);
+        st.map.fitBounds(boundsGroup.getBounds(), { padding: [40, 40] });
+
+        if (status) {
+          const r1Summary = roadText ? `Road: ${roadText}${minsText ? ` (${minsText})` : ""}` : "Road route";
+          const r2Summary = directText ? `Direct: ${directText}` : "Direct line";
+          status.textContent = `2 దారులు: ${r1Summary} | ${r2Summary}`;
+        }
+      },
+      () => {
+        if (status) status.textContent = "GPS permission allow చేసి మళ్లీ Route నొక్కండి";
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  }
+
+  function saveToStorage() {
+    const payload = {
+      mainBoundary: st.mainBoundary,
+      plots: st.plots,
+      plotColor: st.plotColor,
+      boundColor: st.boundColor
+    };
+    try {
+      localStorage.setItem("nbl_turf_plot_" + st.plotKey, JSON.stringify(payload));
+    } catch (_) {}
+
+    if (typeof farmers !== "undefined" && Array.isArray(farmers)) {
+      const f = farmers[st.fIdx];
+      const l = f && Array.isArray(f.lands) ? f.lands[st.lIdx] : null;
+      if (l) {
+        l.mapData = Object.assign({}, payload, { updatedAt: new Date().toISOString() });
+        if (typeof saveData === "function") saveData();
+      }
+    }
+  }
+
+  function loadFromStorage() {
+    st.mainBoundary = null;
+    st.plots = [];
+    const f = typeof farmers !== "undefined" && Array.isArray(farmers) ? farmers[st.fIdx] : null;
+    const l = f && Array.isArray(f.lands) ? f.lands[st.lIdx] : null;
+    let data = l && l.mapData && typeof l.mapData === "object" ? l.mapData : null;
+
+    if (!data || (!data.mainBoundary && !Array.isArray(data.plots))) {
+      try {
+        data = JSON.parse(localStorage.getItem("nbl_turf_plot_" + st.plotKey) || "null");
+      } catch (_) {}
+    }
+    if (data) {
+      if (data.mainBoundary && Array.isArray(data.mainBoundary.points)) st.mainBoundary = data.mainBoundary;
+      if (Array.isArray(data.plots)) st.plots = data.plots;
+      if (data.plotColor) st.plotColor = data.plotColor;
+      if (data.boundColor) st.boundColor = data.boundColor;
+    }
+  }
+
+  function goToSlide(num) {
+    [1, 2].forEach((n) => {
+      const sl = document.getElementById("tmSlide" + n);
+      const tb = document.getElementById("tmTab" + n);
+      if (sl) sl.classList.toggle("active", n === num);
+      if (tb) tb.classList.toggle("active", n === num);
+    });
+    if (num === 1 && st.map) {
+      setTimeout(() => {
+        st.map.invalidateSize();
+        updateBadge();
+        renderAll();
+      }, 120);
+    } else if (num === 2) {
+      renderAll();
+    }
+  }
+
+  function clearTemp() {
+    st.tempPoints = [];
+    st.tempMarkers.forEach((m) => st.map && st.map.removeLayer(m));
+    st.tempMarkers = [];
+    if (st.tempPolygon && st.map) {
+      st.map.removeLayer(st.tempPolygon);
+      st.tempPolygon = null;
+    }
+  }
+
+  function updateBadge() {
+    const badge = document.getElementById("tmModeBadge");
+    const bBtn = document.getElementById("tmBtnBound");
+    const cBtn = document.getElementById("tmBtnPlot");
+    if (bBtn) bBtn.classList.toggle("tm-active-mode", st.activeMode === "boundary");
+    if (cBtn) cBtn.classList.toggle("tm-active-mode", st.activeMode === "crop");
+    if (!badge) return;
+    if (st.editingTarget) badge.textContent = "Mode: అంచులు మార్చు";
+    else if (st.activeMode === "boundary") badge.textContent = "Drawing: Main Boundary";
+    else if (st.activeMode === "crop") badge.textContent = "Drawing: Oil Palm Plot";
+    else badge.textContent = "Mode: Off";
+  }
+
+  function drawTempShape() {
+    if (!st.map || !window.L) return;
+    if (st.tempPolygon) {
+      st.map.removeLayer(st.tempPolygon);
+      st.tempPolygon = null;
+    }
+    if (st.tempPoints.length >= 2) {
+      if (st.activeMode === "boundary") {
+        st.tempPolygon = L.polygon(st.tempPoints, {
+          color: st.boundColor,
+          weight: 3,
+          dashArray: "8, 6",
+          fill: false
+        }).addTo(st.map);
+      } else if (st.activeMode === "crop") {
+        st.tempPolygon = L.polygon(st.tempPoints, {
+          color: st.plotColor,
+          weight: 3,
+          fillColor: st.plotColor,
+          fillOpacity: 0.35
+        }).addTo(st.map);
+      }
+    }
+  }
+
+  function toggleMode(mode) {
+    cancelEdgeEdit(false);
+    clearTemp();
+    st.activeMode = st.activeMode === mode ? null : mode;
+    const status = document.getElementById("tmStatusText");
+    if (status) {
+      if (st.activeMode === "boundary") status.textContent = "Main Boundary పాయింట్లు నొక్కండి";
+      else if (st.activeMode === "crop") status.textContent = "Oil Palm ప్లాట్ పాయింట్లు నొక్కండి";
+      else status.textContent = "గీయడం ఆగింది (Boundary / Oil Palm నొక్కండి)";
+    }
+    updateBadge();
+    renderAll();
+  }
+
+  function undoPoint() {
+    if (!st.tempPoints.length) return;
+    st.tempPoints.pop();
+    const m = st.tempMarkers.pop();
+    if (m && st.map) st.map.removeLayer(m);
+    drawTempShape();
+    const status = document.getElementById("tmStatusText");
+    if (status) status.textContent = `పాయింట్లు: ${st.tempPoints.length}`;
+  }
+
+  function saveCurrentShape() {
+    if (st.activeMode !== "boundary" && st.activeMode !== "crop") {
+      document.getElementById("tmStatusText").textContent = "ముందు Boundary లేదా Oil Palm బటన్ నొక్కండి";
+      return;
+    }
+    if (st.tempPoints.length < 3) {
+      document.getElementById("tmStatusText").textContent = "కనీసం 3 పాయింట్లు నొక్కి Save చేయండి";
+      return;
+    }
+    const metrics = calcMetrics(st.tempPoints);
+    if (st.activeMode === "boundary") {
+      st.mainBoundary = Object.assign({
+        name: "Main Field Boundary",
+        points: st.tempPoints.slice(),
+        color: st.boundColor
+      }, metrics);
+    } else {
+      st.plots.push(Object.assign({
+        id: Date.now(),
+        crop: "Oil Palm",
+        color: st.plotColor,
+        points: st.tempPoints.slice()
+      }, metrics));
+    }
+    saveToStorage();
+    clearTemp();
+    st.activeMode = null;
+    updateBadge();
+    renderAll();
+    document.getElementById("tmStatusText").textContent = `సేవ్ అయింది! (${metrics.acres.toFixed(2)} Acres)`;
+  }
+
+  function redrawEditHandles() {
+    st.editHandles.forEach((h) => st.map && st.map.removeLayer(h));
+    st.editHandles = [];
+    if (st.editPreviewPolygon && st.map) {
+      st.map.removeLayer(st.editPreviewPolygon);
+      st.editPreviewPolygon = null;
+    }
+    if (!st.editingTarget || !st.map) return;
+
+    st.editPreviewPolygon = L.polygon(st.editingTarget.points, {
+      color: "#ffbe0b",
+      weight: 3,
+      dashArray: "6, 4",
+      fill: !st.editingTarget.isBoundary,
+      fillColor: st.editingTarget.color,
+      fillOpacity: st.editingTarget.isBoundary ? 0 : 0.45
+    }).addTo(st.map);
+
+    st.editingTarget.points.forEach((pt, idx) => {
+      const icon = L.divIcon({
+        className: "",
+        html: '<div class="tm-edit-handle"></div>',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9]
+      });
+      const handle = L.marker(pt, { icon, draggable: true }).addTo(st.map);
+      handle.on("drag", (e) => {
+        const pos = e.target.getLatLng();
+        st.editingTarget.points[idx] = [pos.lat, pos.lng];
+        if (st.editPreviewPolygon) st.editPreviewPolygon.setLatLngs(st.editingTarget.points);
+        const live = calcMetrics(st.editingTarget.points);
+        document.getElementById("tmEditStatus").textContent = `కొత్త విస్తీర్ణం: ${live.acres.toFixed(2)} Acres`;
+      });
+      st.editHandles.push(handle);
+    });
+  }
+
+  function startEdgeEdit(type, plotId = null) {
+    goToSlide(1);
+    cancelEdgeEdit(false);
+    clearTemp();
+    st.activeMode = null;
+
+    if (type === "boundary" && st.mainBoundary) {
+      st.editingTarget = {
+        type: "boundary",
+        id: null,
+        points: st.mainBoundary.points.map((p) => p.slice()),
+        color: st.boundColor,
+        isBoundary: true
+      };
+    } else if (type === "crop") {
+      const found = st.plots.find((p) => p.id === plotId);
+      if (!found) return;
+      st.editingTarget = {
+        type: "crop",
+        id: plotId,
+        points: found.points.map((p) => p.slice()),
+        color: st.plotColor,
+        isBoundary: false
+      };
+    } else {
+      return;
+    }
+
+    st.map.closePopup();
+    document.getElementById("tmEditBar").style.display = "flex";
+    document.getElementById("tmEditStatus").textContent = "అంచులను లాగి సరిచేయండి...";
+    updateBadge();
+    setTimeout(() => {
+      st.map.invalidateSize();
+      redrawEditHandles();
+    }, 100);
+  }
+
+  function saveEdgeEdit() {
+    if (!st.editingTarget) return;
+    const metrics = calcMetrics(st.editingTarget.points);
+    if (st.editingTarget.type === "boundary" && st.mainBoundary) {
+      st.mainBoundary.points = st.editingTarget.points.map((p) => p.slice());
+      Object.assign(st.mainBoundary, metrics);
+    } else if (st.editingTarget.type === "crop") {
+      const idx = st.plots.findIndex((p) => p.id === st.editingTarget.id);
+      if (idx !== -1) {
+        st.plots[idx].points = st.editingTarget.points.map((p) => p.slice());
+        Object.assign(st.plots[idx], metrics);
+      }
+    }
+    saveToStorage();
+    cancelEdgeEdit(false);
+    renderAll();
+    document.getElementById("tmStatusText").textContent = `అంచులు సేవ్ అయ్యాయి! (${metrics.acres.toFixed(2)} Acres)`;
+  }
+
+  function cancelEdgeEdit(shouldRender = true) {
+    st.editHandles.forEach((h) => st.map && st.map.removeLayer(h));
+    st.editHandles = [];
+    if (st.editPreviewPolygon && st.map) {
+      st.map.removeLayer(st.editPreviewPolygon);
+      st.editPreviewPolygon = null;
+    }
+    st.editingTarget = null;
+    const eb = document.getElementById("tmEditBar");
+    if (eb) eb.style.display = "none";
+    updateBadge();
+    if (shouldRender) renderAll();
+  }
+
+  function deleteBoundary() {
+    if (!confirm("Main Boundary తొలగించాలా?")) return;
+    st.mainBoundary = null;
+    saveToStorage();
+    renderAll();
+  }
+
+  function deletePlot(plotId) {
+    if (!confirm("ఈ Oil Palm ప్లాట్ తొలగించాలా?")) return;
+    st.plots = st.plots.filter((p) => p.id !== plotId);
+    saveToStorage();
+    if (st.map) st.map.closePopup();
+    renderAll();
+  }
+
+  function focusPlot(plotId) {
+    const plot = st.plots.find((p) => p.id === plotId);
+    if (!plot || !st.map) return;
+    goToSlide(1);
+    setTimeout(() => {
+      st.map.invalidateSize();
+      st.map.fitBounds(L.polygon(plot.points).getBounds(), { padding: [30, 30] });
+    }, 120);
+  }
+
+  function renderAll() {
+    if (st.map) {
+      st.savedLayers.forEach((l) => st.map.removeLayer(l));
+      st.savedLayers = [];
+    }
+
+    const bInfo = document.getElementById("tmBoundaryInfo");
+    if (st.mainBoundary && st.map) {
+      const bLayer = L.polygon(st.mainBoundary.points, {
+        color: st.boundColor,
+        weight: 3.5,
+        fill: false,
+        interactive: st.activeMode === null && !st.editingTarget
+      }).addTo(st.map);
+      bLayer.bindPopup(
+        `<b>Main Boundary</b><br>విస్తీర్ణం: <b>${st.mainBoundary.acres.toFixed(2)} Acres</b><br><br>` +
+        `<button onclick="window.__tmRoutePlot()" style="background:#f97316;color:#fff;padding:5px 8px;border-radius:4px;border:none;font-weight:700;cursor:pointer;margin-right:4px;">🧭 Route</button>` +
+        `<button onclick="window.__tmEditBound()" style="background:#ffb703;color:#000;padding:5px 8px;border-radius:4px;border:none;font-weight:700;cursor:pointer;">🔧 అంచులు మార్చు</button>`
+      );
+      st.savedLayers.push(bLayer);
+      if (bInfo) {
+        bInfo.innerHTML =
+          `<span class="tm-badge-bound"><span class="tm-color-dot" style="background:${st.boundColor}"></span>Main Boundary: ${st.mainBoundary.acres.toFixed(2)} Acres</span> ` +
+          `<button type="button" onclick="window.__tmRoutePlot()" style="background:#ffedd5;color:#c2410c;border:1px solid #fdba74;padding:3px 7px;border-radius:5px;cursor:pointer;font-weight:700;">🧭</button> ` +
+          `<button type="button" onclick="window.__tmEditBound()" style="background:#fff3cd;color:#000;border:1px solid #ffca2c;padding:3px 7px;border-radius:5px;cursor:pointer;">🔧</button> ` +
+          `<button type="button" onclick="window.__tmDelBound()" style="background:#ffe5ec;color:#d90429;padding:3px 7px;border-radius:5px;border:none;cursor:pointer;">🗑️</button>`;
+      }
+    } else if (bInfo) {
+      bInfo.innerHTML = `<span style="color:#666;">Main Boundary ఇంకా గీయలేదు.</span>`;
+    }
+
+    const tbody = document.getElementById("tmSummaryBody");
+    if (tbody) tbody.innerHTML = "";
+    let totalAcres = 0;
+
+    st.plots.forEach((plot, idx) => {
+      totalAcres += plot.acres;
+      if (st.map) {
+        const layer = L.polygon(plot.points, {
+          color: "#ffffff",
+          weight: 2,
+          fillColor: st.plotColor,
+          fillOpacity: 0.52,
+          interactive: st.activeMode === null && !st.editingTarget
+        }).addTo(st.map);
+        layer.bindPopup(
+          `<b>Oil Palm Plot #${idx + 1}</b><br>విస్తీర్ణం: <b>${plot.acres.toFixed(2)} Acres</b><br><br>` +
+          `<button onclick="window.__tmRoutePlot(${plot.id})" style="background:#f97316;color:#fff;padding:5px 8px;border-radius:4px;border:none;font-weight:700;cursor:pointer;margin-right:4px;">🧭 Route</button>` +
+          `<button onclick="window.__tmEditPlot(${plot.id})" style="background:#ffb703;color:#000;padding:5px 8px;border-radius:4px;border:none;font-weight:700;cursor:pointer;">🔧 అంచులు</button> ` +
+          `<button onclick="window.__tmDelPlot(${plot.id})" style="background:#ffe5ec;color:#d90429;padding:5px 8px;border-radius:4px;border:none;font-weight:700;cursor:pointer;">🗑️</button>`
+        );
+        st.savedLayers.push(layer);
+      }
+
+      if (tbody) {
+        tbody.innerHTML += `
+          <tr>
+            <td><span class="tm-color-dot" style="background:${st.plotColor}"></span><a href="javascript:void(0)" onclick="window.__tmFocusPlot(${plot.id})" style="color:#1b4332;font-weight:700;text-decoration:none;">Oil Palm Plot #${idx + 1}</a></td>
+            <td><b>${plot.acres.toFixed(2)} ac</b></td>
+            <td style="white-space:nowrap;">
+              <button type="button" onclick="window.__tmRoutePlot(${plot.id})" style="background:#ffedd5;color:#c2410c;border:1px solid #fdba74;padding:3px 6px;border-radius:4px;cursor:pointer;margin-right:4px;font-weight:700;">🧭</button>
+              <button type="button" onclick="window.__tmEditPlot(${plot.id})" style="background:#fff3cd;color:#000;padding:3px 6px;border:1px solid #ffca2c;border-radius:4px;cursor:pointer;margin-right:4px;">🔧</button>
+              <button type="button" onclick="window.__tmDelPlot(${plot.id})" style="background:#ffe5ec;color:#d90429;padding:3px 6px;border:none;border-radius:4px;cursor:pointer;">🗑️</button>
+            </td>
+          </tr>
+        `;
+      }
+    });
+
+    if (tbody && totalAcres > 0) {
+      tbody.innerHTML += `
+        <tr style="background:#e8f5e9;">
+          <td><b>మొత్తం (Total Oil Palm)</b></td>
+          <td><b>${totalAcres.toFixed(2)} ac</b></td>
+          <td><b>${st.plots.length} ప్లాట్లు</b></td>
+        </tr>
+      `;
+    }
+  }
+
+  function hexToKmlColor(hex, alphaHex = "88") {
+    const clean = hex.replace("#", "");
+    return (alphaHex + clean.substring(4, 6) + clean.substring(2, 4) + clean.substring(0, 2)).toLowerCase();
+  }
+
+  function exportKML() {
+    if (!st.mainBoundary && !st.plots.length) return;
+    let placemarks = "";
+    if (st.mainBoundary) {
+      const c = st.mainBoundary.points.map((p) => `${p[1]},${p[0]},0`).concat(`${st.mainBoundary.points[0][1]},${st.mainBoundary.points[0][0]},0`).join(" ");
+      placemarks += `<Placemark><name>Main Boundary (${st.mainBoundary.acres} Ac)</name><Style><LineStyle><color>${hexToKmlColor(st.boundColor, "ff")}</color><width>3</width></LineStyle><PolyStyle><fill>0</fill><outline>1</outline></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${c}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`;
+    }
+    st.plots.forEach((p, idx) => {
+      const c = p.points.map((pt) => `${pt[1]},${pt[0]},0`).concat(`${p.points[0][1]},${p.points[0][0]},0`).join(" ");
+      placemarks += `<Placemark><name>Oil Palm Plot #${idx + 1} (${p.acres} Ac)</name><Style><LineStyle><color>${hexToKmlColor(st.plotColor, "ff")}</color><width>2</width></LineStyle><PolyStyle><color>${hexToKmlColor(st.plotColor, "88")}</color><fill>1</fill><outline>1</outline></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${c}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`;
+    });
+    const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${st.plotKey}</name>${placemarks}</Document></kml>`;
+    const url = URL.createObjectURL(new Blob([kml], { type: "application/vnd.google-earth.kml+xml;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${st.plotKey}.kml`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportExcel() {
+    if (!st.mainBoundary && !st.plots.length) return;
+    let rows = "";
+    let sNo = 1;
+    if (st.mainBoundary) {
+      const coords = st.mainBoundary.points.map((p, i) => `P${i + 1}(${p[0].toFixed(6)},${p[1].toFixed(6)})`).join(" ; ");
+      rows += `<tr><td>${sNo++}</td><td>Main Boundary</td><td>${st.mainBoundary.acres.toFixed(3)}</td><td>${st.mainBoundary.sqMeters.toFixed(2)}</td><td>${coords}</td></tr>`;
+    }
+    st.plots.forEach((p, idx) => {
+      const coords = p.points.map((pt, i) => `P${i + 1}(${pt[0].toFixed(6)},${pt[1].toFixed(6)})`).join(" ; ");
+      rows += `<tr><td>${sNo++}</td><td>Oil Palm Plot #${idx + 1}</td><td>${p.acres.toFixed(3)}</td><td>${p.sqMeters.toFixed(2)}</td><td>${coords}</td></tr>`;
+    });
+    const html = `<html><head><meta charset="UTF-8"></head><body><table border="1"><tr><th>S.No</th><th>Name</th><th>Acres</th><th>Sq.Meters</th><th>Coordinates</th></tr>${rows}</table></body></html>`;
+    const url = URL.createObjectURL(new Blob(["\ufeff", html], { type: "application/vnd.ms-excel;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${st.plotKey}.xls`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  window.__tmEditBound = () => startEdgeEdit("boundary");
+  window.__tmDelBound = deleteBoundary;
+  window.__tmEditPlot = (id) => startEdgeEdit("crop", id);
+  window.__tmDelPlot = deletePlot;
+  window.__tmFocusPlot = focusPlot;
+  window.__tmRoutePlot = (id = null) => routeToSavedPlot(id);
+
+  function ensureModal() {
+    let modal = document.getElementById("nblTurfModal");
+    if (modal) return modal;
+
+    modal = document.createElement("div");
+    modal.id = "nblTurfModal";
+    modal.style.cssText = "display:none;position:fixed;inset:0;background:rgba(15,23,42,0.85);z-index:999999;flex-direction:column;";
+
+    modal.innerHTML = `
+      <div class="tm-header">
+        <div class="tm-tabs">
+          <button class="tm-tab active" id="tmTab1" type="button">🗺️ Map</button>
+          <button class="tm-tab" id="tmTab2" type="button">📊 Report</button>
+        </div>
+        <button class="tm-close" id="tmBtnClose" type="button" title="Close">✕</button>
+      </div>
+
+      <div class="tm-slide active" id="tmSlide1">
+        <div class="tm-top-bar">
+          <button id="tmBtnGps" type="button" style="background:#2d6a4f;color:#fff;">📍 GPS</button>
+          <button id="tmBtnRoute" type="button" style="background:#f97316;color:#fff;">🧭 Route</button>
+          <button id="tmBtnBound" type="button" style="background:#00b4d8;color:#06283d;">🚧 Bound</button>
+          <button id="tmBtnPlot" type="button" style="background:#ffb703;color:#111827;">🌴 Plot</button>
+          <button id="tmBtnUndo" type="button" style="background:#e63946;color:#fff;">↩️ Undo</button>
+          <button id="tmBtnSave" type="button" style="background:#16a34a;color:#fff;">✅ Save</button>
+          <div class="tm-colors" title="Plot & Boundary Colours">
+            <input type="color" id="tmPlotColor" value="${st.plotColor}" title="Oil Palm Colour">
+            <input type="color" id="tmBoundColor" value="${st.boundColor}" title="Boundary Colour">
+          </div>
+        </div>
+        <div class="tm-edit-bar" id="tmEditBar">
+          <span id="tmEditStatus">అంచులను లాగి సరిచేయండి...</span>
+          <div style="display:flex;gap:6px;">
+            <button id="tmEditSaveBtn" type="button" style="background:#16a34a;color:#fff;padding:4px 8px;border:none;border-radius:5px;font-weight:700;cursor:pointer;">💾 Save</button>
+            <button id="tmEditCancelBtn" type="button" style="background:#6b7280;color:#fff;padding:4px 8px;border:none;border-radius:5px;font-weight:700;cursor:pointer;">✖ Cancel</button>
+          </div>
+        </div>
+        <div id="tmMapBox" style="flex:1;width:100%;background:#1e293b;"></div>
+        <div class="tm-bottom-bar">
+          <span id="tmStatusText" style="font-weight:700;color:#14532d;">గీయడానికి Bound లేదా Plot నొక్కండి</span>
+          <span id="tmModeBadge" style="background:#dcfce7;color:#14532d;padding:3px 8px;border-radius:6px;font-weight:700;white-space:nowrap;">Mode: Off</span>
+        </div>
+      </div>
+
+      <div class="tm-slide" id="tmSlide2" style="background:#f1f5f9;">
+        <div class="tm-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <b id="tmPlotHeading" style="color:#14532d;font-size:13.5px;">Oil Palm Report</b>
+          <div style="display:flex;gap:6px;">
+            <button id="tmBtnKml" type="button" style="background:#ffd166;color:#111827;border:none;padding:6px 10px;border-radius:6px;font-weight:700;cursor:pointer;">🌍 KML</button>
+            <button id="tmBtnXls" type="button" style="background:#2ec4b6;color:#111827;border:none;padding:6px 10px;border-radius:6px;font-weight:700;cursor:pointer;">📊 Excel</button>
+          </div>
+        </div>
+        <div class="tm-card">
+          <div id="tmBoundaryInfo" style="margin-bottom:10px;"></div>
+          <table>
+            <thead>
+              <tr><th>ప్లాట్</th><th>ఎకరాలు</th><th>చర్య</th></tr>
+            </thead>
+            <tbody id="tmSummaryBody"></tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    document.getElementById("tmTab1").onclick = () => goToSlide(1);
+    document.getElementById("tmTab2").onclick = () => goToSlide(2);
+    document.getElementById("tmBtnClose").onclick = () => { modal.style.display = "none"; };
+    document.getElementById("tmBtnGps").onclick = () => st.map && st.map.locate({ setView: true, maxZoom: 18 });
+    document.getElementById("tmBtnRoute").onclick = () => routeToSavedPlot();
+    document.getElementById("tmBtnBound").onclick = () => toggleMode("boundary");
+    document.getElementById("tmBtnPlot").onclick = () => toggleMode("crop");
+    document.getElementById("tmBtnUndo").onclick = undoPoint;
+    document.getElementById("tmBtnSave").onclick = saveCurrentShape;
+    document.getElementById("tmEditSaveBtn").onclick = saveEdgeEdit;
+    document.getElementById("tmEditCancelBtn").onclick = () => cancelEdgeEdit(true);
+    document.getElementById("tmBtnKml").onclick = exportKML;
+    document.getElementById("tmBtnXls").onclick = exportExcel;
+
+    document.getElementById("tmPlotColor").onchange = (e) => {
+      st.plotColor = e.target.value;
+      localStorage.setItem(PLOT_COLOR_KEY, st.plotColor);
+      saveToStorage();
+      if (st.activeMode === "crop") drawTempShape();
+      renderAll();
+    };
+    document.getElementById("tmBoundColor").onchange = (e) => {
+      st.boundColor = e.target.value;
+      localStorage.setItem(BOUND_COLOR_KEY, st.boundColor);
+      saveToStorage();
+      if (st.activeMode === "boundary") drawTempShape();
+      renderAll();
     };
 
-    window.closePlotMapModal = function () {
-        const modal = document.getElementById("nblPlotMapModal");
-        if (modal) modal.style.display = "none";
-    };
+    return modal;
+  }
+
+  function mountMap() {
+    const box = document.getElementById("tmMapBox");
+    if (!box) return;
+    box.innerHTML = `<div style="color:#fff;padding:20px;text-align:center;">Map load avuthondi...</div>`;
+
+    ensureCssAndLibs((ok) => {
+      if (!ok) {
+        box.innerHTML = `<div style="color:#fca5a5;padding:20px;text-align:center;">Leaflet / Turf library load avaledhu. Internet connection check cheyandi.</div>`;
+        return;
+      }
+      if (st.map && typeof st.map.remove === "function") {
+        st.map.remove();
+        st.map = null;
+      }
+      st.routeRoadLayer = null;
+      st.routeDirectLayer = null;
+      st.userMarker = null;
+      box.innerHTML = `<div id="tmLeafletMap" style="width:100%;height:100%;"></div>`;
+      const map = L.map("tmLeafletMap", { maxZoom: 20 }).setView([17.0, 81.5], 15);
+      const esriSat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 18 });
+      const googleSat = L.tileLayer("https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", { maxZoom: 20, maxNativeZoom: 20 });
+      esriSat.on("tileerror", () => { if (!map.hasLayer(googleSat)) googleSat.addTo(map); });
+      esriSat.addTo(map);
+
+      map.on("locationfound", (e) => {
+        L.circleMarker(e.latlng, { radius: 7, color: "#fff", fillColor: "#2196f3", fillOpacity: 1 }).addTo(map).bindPopup("మీరు ఇక్కడ ఉన్నారు");
+      });
+
+      map.on("click", (e) => {
+        if (st.editingTarget) return;
+        if (st.activeMode !== "boundary" && st.activeMode !== "crop") return;
+        const pt = [e.latlng.lat, e.latlng.lng];
+        st.tempPoints.push(pt);
+        const mk = L.circleMarker(pt, { radius: 6, color: "#fff", weight: 2, fillColor: "#ff0000", fillOpacity: 1 }).addTo(map);
+        st.tempMarkers.push(mk);
+        drawTempShape();
+        document.getElementById("tmStatusText").textContent = `పాయింట్లు: ${st.tempPoints.length} (కనీసం 3 తర్వాత "Save" నొక్కండి)`;
+      });
+
+      st.map = map;
+      setTimeout(() => {
+        map.invalidateSize();
+        renderAll();
+        const boundsPts = st.mainBoundary ? st.mainBoundary.points : (st.plots[0] ? st.plots[0].points : null);
+        if (boundsPts && boundsPts.length >= 2) {
+          map.fitBounds(L.polygon(boundsPts).getBounds(), { padding: [30, 30] });
+        } else {
+          map.locate({ setView: true, maxZoom: 17 });
+        }
+      }, 150);
+    });
+  }
+
+  window.openPlotMap = function (fIdx, lIdx) {
+    hideDuplicateModals();
+    const modal = ensureModal();
+    const safeF = Number.isFinite(Number(fIdx)) ? Number(fIdx) : 0;
+    const safeL = Number.isFinite(Number(lIdx)) ? Number(lIdx) : 0;
+    const farmer = typeof farmers !== "undefined" && Array.isArray(farmers) ? farmers[safeF] : null;
+    const land = farmer && Array.isArray(farmer.lands) ? farmer.lands[safeL] : null;
+    st.fIdx = safeF;
+    st.lIdx = safeL;
+    st.plotKey = `${(farmer && farmer.owner) || "farmer_" + safeF}_${(land && land.landId) || "land_" + safeL}`.replace(/[^A-Za-z0-9_-]/g, "_");
+    st.activeMode = null;
+    st.editingTarget = null;
+    clearTemp();
+    loadFromStorage();
+
+    const pCol = document.getElementById("tmPlotColor");
+    const bCol = document.getElementById("tmBoundColor");
+    if (pCol) pCol.value = st.plotColor;
+    if (bCol) bCol.value = st.boundColor;
+
+    const heading = document.getElementById("tmPlotHeading");
+    if (heading) heading.textContent = `Land ID: ${(land && land.landId) || "Plot"} | ${(farmer && farmer.name) || ""}`;
+
+    goToSlide(1);
+    updateBadge();
+    modal.style.display = "flex";
+    mountMap();
+  };
+
+  hideDuplicateModals();
+  bindHarvestButtons();
+  setInterval(() => {
+    hideDuplicateModals();
+    bindHarvestButtons();
+  }, 800);
 })();
