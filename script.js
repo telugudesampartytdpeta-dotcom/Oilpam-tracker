@@ -135,40 +135,29 @@ function getLandOldId(land) {
 }
 
 function getLandSurveyNumber(land, farmer) {
-    if (land && typeof land === "object") {
-        const direct = String(
-            land.surveyNumber ??
-            land.surveyNo ??
-            land.survey_no ??
-            land.survey_number ??
-            land["Land Survey No"] ??
-            land["Land Survey No."] ??
-            land["Land Survey Number"] ??
-            land["Survey Number"] ??
-            land["Survey No"] ??
-            land["Survey No."] ??
-            ""
-        ).trim();
-        if (direct) return direct;
-    }
-    if (farmer && typeof farmer === "object") {
-        const fDirect = String(
-            farmer.surveyNumber ??
-            farmer.surveyNo ??
-            farmer.survey_no ??
-            farmer.survey_number ??
-            farmer["Land Survey No"] ??
-            farmer["Land Survey No."] ??
-            farmer["Land Survey Number"] ??
-            farmer["Survey Number"] ??
-            farmer["Survey No"] ??
-            farmer["Survey No."] ??
-            ""
-        ).trim();
-        if (fDirect) return fDirect;
+  const findSurvey = (obj) => {
+    if (!obj || typeof obj !== "object") return "";
+    for (const [k, v] of Object.entries(obj)) {
+      const key = k.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (
+        key === "landsurveyno" ||
+        key === "landsurveynumber" ||
+        key === "surveyno" ||
+        key === "surveynumber" ||
+        key === "syno"
+      ) {
+        const val = String(v ?? "").trim();
+        if (val && val.toUpperCase() !== "NA" && val.toUpperCase() !== "N/A") {
+          return val;
+        }
+      }
     }
     return "";
+  };
+
+  return findSurvey(land) || findSurvey(farmer) || "";
 }
+
 
 
 function getSelectedAreaManager() {
@@ -794,6 +783,9 @@ const CROP_MANAGEMENT_OPTIONS = ["Irrigation Management", "Fertilizer Applicatio
 const IRRIGATION_TYPES = ["Drip", "Flood", "Channel", "Neglected"];
 const IRRIGATION_STATUSES = ["Fully Irrigated", "Medium Irrigation", "Poor Irrigation"];
 const NUTRIENT_APPLIED_OPTIONS = ["Micro nutrient", "FYM / Manure/ Bios", "Macro nutrient"];
+const MICRO_NUTRIENT_OPTIONS = ["Boron", "Magnesium", "sulphur", "Calcium"];
+const MACRO_NUTRIENT_OPTIONS = ["Urea - N", "Ammonium Sulphate", "Single super phosphate (SSP) - P", "DAP", "Potash - K", "Other Complex"];
+const MACRO_SPLIT_OPTIONS = ["Split 1", "Split 2", "Split 3", "Split 4", "Full Dose / Single Application"];
 const DPD_IDENTIFIED_OPTIONS = ["Disease", "Pest", "Deficiency"];
 const TREATMENT_METHODS = ["Soil drenching", "Root feeding", "Spraying", "Stem injection", "Chemical Application", "Pocket Placement"];
 const MULCHING_TYPES = ["Basin mulching", "Full garden mulching"];
@@ -819,6 +811,26 @@ function toggleCropSubSections() {
     Object.keys(subMap).forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = subMap[id] ? "flex" : "none";
+    });
+
+    if (val === "Fertilizer Application") {
+        toggleFertSubSections();
+    }
+}
+
+function toggleFertSubSections() {
+    const sel = document.querySelector("input[name='cmNutrientRadio']:checked");
+    const val = sel ? sel.value : "";
+
+    const fertMap = {
+        cmFertSubMicro: val === "Micro nutrient",
+        cmFertSubFym: val === "FYM / Manure/ Bios",
+        cmFertSubMacro: val === "Macro nutrient"
+    };
+
+    Object.keys(fertMap).forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = fertMap[id] ? "flex" : "none";
     });
 }
 
@@ -1157,7 +1169,52 @@ function viewFieldActivities(fIdx) {
                     </div>
                     <div>
                         <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">13. Nutrient Applied *</label>
-                        ${makeRadios("cmNutrientRadio", NUTRIENT_APPLIED_OPTIONS)}
+                        ${makeRadios("cmNutrientRadio", NUTRIENT_APPLIED_OPTIONS, "toggleFertSubSections()")}
+                    </div>
+
+                    <div id="cmFertSubMicro" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px; display:none; flex-direction:column; gap:8px;">
+                        <div>
+                            <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">14. Micro nutrient applied *</label>
+                            <select id="cmFertMicroSelect" style="width:100%; box-sizing:border-box; padding:8px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+                                <option value="">Select</option>
+                                ${MICRO_NUTRIENT_OPTIONS.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("")}
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">15. Quantity of fertilizer applied per plant in kgs</label>
+                            <input type="number" id="cmFertMicroQty" step="any" placeholder="Enter qty in kgs" style="width:100%; box-sizing:border-box; padding:8px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+                        </div>
+                    </div>
+
+                    <div id="cmFertSubFym" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px; display:none; flex-direction:column; gap:8px;">
+                        <div>
+                            <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">14. Name of manure applied *</label>
+                            <input type="text" id="cmFertManureName" placeholder="Enter manure / bio name" style="width:100%; box-sizing:border-box; padding:8px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">15. Quantity of fertilizer applied per plant in kgs *</label>
+                            <input type="number" id="cmFertFymQty" step="any" placeholder="Enter qty in kgs" style="width:100%; box-sizing:border-box; padding:8px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+                        </div>
+                    </div>
+
+                    <div id="cmFertSubMacro" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px; display:none; flex-direction:column; gap:8px;">
+                        <div>
+                            <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">14. Macro nutrient applied (select one or more) *</label>
+                            <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; padding:6px 10px;">
+                                ${makeCheckboxes("cmFertMacroCb", MACRO_NUTRIENT_OPTIONS)}
+                            </div>
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">15. Macro Nutrient Application split *</label>
+                            <select id="cmFertMacroSplit" style="width:100%; box-sizing:border-box; padding:8px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+                                <option value="">Select</option>
+                                ${MACRO_SPLIT_OPTIONS.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("")}
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">16. Quantity of fertilizer applied per plant in kgs *</label>
+                            <input type="number" id="cmFertMacroQty" step="any" placeholder="Enter qty in kgs" style="width:100%; box-sizing:border-box; padding:8px 10px; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+                        </div>
                     </div>
                 </div>
 
@@ -1388,7 +1445,13 @@ function renderFAList(fIdx) {
             if (act.cropMgmt === "Irrigation Management") {
                 subInfo = `<br><strong>Irrigation Type:</strong> ${escapeHtml(act.irrigationType || "-")} | <strong>Status:</strong> ${escapeHtml(act.irrigationStatus || "-")}`;
             } else if (act.cropMgmt === "Fertilizer Application") {
-                subInfo = `<br><strong>App. Date:</strong> ${escapeHtml(act.fertAppDate || "-")} | <strong>Nutrient:</strong> ${escapeHtml(act.nutrientApplied || "-")}`;
+                const fParts = [];
+                if (act.fertMicroNutrient) fParts.push(`<strong>Micro:</strong> ${escapeHtml(act.fertMicroNutrient)}`);
+                if (act.fertManureName) fParts.push(`<strong>Manure:</strong> ${escapeHtml(act.fertManureName)}`);
+                if (act.fertMacroNutrients && act.fertMacroNutrients.length) fParts.push(`<strong>Macro:</strong> ${escapeHtml(act.fertMacroNutrients.join(", "))}`);
+                if (act.fertMacroSplit) fParts.push(`<strong>Split:</strong> ${escapeHtml(act.fertMacroSplit)}`);
+                if (act.fertQtyPerPlantKg) fParts.push(`<strong>Qty/Plant:</strong> ${escapeHtml(act.fertQtyPerPlantKg)} kgs`);
+                subInfo = `<br><strong>App. Date:</strong> ${escapeHtml(act.fertAppDate || "-")} | <strong>Nutrient:</strong> ${escapeHtml(act.nutrientApplied || "-")}${fParts.length ? `<br>${fParts.join(" | ")}` : ""}`;
             } else if (act.cropMgmt === "Deficiency / Pest / Disease") {
                 subInfo = `<br><strong>Identified:</strong> ${escapeHtml(act.dpdIdentified || "-")}`;
             } else if (act.cropMgmt === "Treatment / Remedy Action") {
@@ -1501,6 +1564,11 @@ function saveFieldActivity(fIdx) {
         irrigationStatus: "",
         fertAppDate: "",
         nutrientApplied: "",
+        fertMicroNutrient: "",
+        fertManureName: "",
+        fertMacroNutrients: [],
+        fertMacroSplit: "",
+        fertQtyPerPlantKg: "",
         dpdIdentified: "",
         treatmentChemical: "",
         treatmentDosage: "",
@@ -1594,6 +1662,17 @@ function saveFieldActivity(fIdx) {
         } else if (record.cropMgmt === "Fertilizer Application") {
             record.fertAppDate = document.getElementById("cmFertDate").value;
             record.nutrientApplied = (document.querySelector("input[name='cmNutrientRadio']:checked") || {}).value || "";
+            if (record.nutrientApplied === "Micro nutrient") {
+                record.fertMicroNutrient = (document.getElementById("cmFertMicroSelect") || {}).value || "";
+                record.fertQtyPerPlantKg = (document.getElementById("cmFertMicroQty") || {}).value?.trim() || "";
+            } else if (record.nutrientApplied === "FYM / Manure/ Bios") {
+                record.fertManureName = (document.getElementById("cmFertManureName") || {}).value?.trim() || "";
+                record.fertQtyPerPlantKg = (document.getElementById("cmFertFymQty") || {}).value?.trim() || "";
+            } else if (record.nutrientApplied === "Macro nutrient") {
+                record.fertMacroNutrients = Array.from(document.querySelectorAll("input[name='cmFertMacroCb']:checked")).map(cb => cb.value);
+                record.fertMacroSplit = (document.getElementById("cmFertMacroSplit") || {}).value || "";
+                record.fertQtyPerPlantKg = (document.getElementById("cmFertMacroQty") || {}).value?.trim() || "";
+            }
         } else if (record.cropMgmt === "Deficiency / Pest / Disease") {
             record.dpdIdentified = (document.querySelector("input[name='cmDpdRadio']:checked") || {}).value || "";
         } else if (record.cropMgmt === "Treatment / Remedy Action") {
@@ -1723,6 +1802,11 @@ function buildActivityReportRows(startDate = "", endDate = "", includeHarvesting
             if (act.irrigationStatus) detailsArr.push(`IrrStatus:${act.irrigationStatus}`);
             if (act.fertAppDate) detailsArr.push(`FertDate:${act.fertAppDate}`);
             if (act.nutrientApplied) detailsArr.push(`Nutrient:${act.nutrientApplied}`);
+            if (act.fertMicroNutrient) detailsArr.push(`MicroNutrient:${act.fertMicroNutrient}`);
+            if (act.fertManureName) detailsArr.push(`Manure:${act.fertManureName}`);
+            if (act.fertMacroNutrients && act.fertMacroNutrients.length) detailsArr.push(`Macro:${act.fertMacroNutrients.join(" / ")}`);
+            if (act.fertMacroSplit) detailsArr.push(`MacroSplit:${act.fertMacroSplit}`);
+            if (act.fertQtyPerPlantKg) detailsArr.push(`QtyPerPlantKg:${act.fertQtyPerPlantKg}`);
             if (act.dpdIdentified) detailsArr.push(`DPD:${act.dpdIdentified}`);
             if (act.treatmentChemical) detailsArr.push(`Chemical:${act.treatmentChemical}`);
             if (act.treatmentDosage) detailsArr.push(`Dosage:${act.treatmentDosage}`);
@@ -4647,12 +4731,51 @@ function saveNewFarmerLand() {
         });
     }, true);
 })()
+function cleanupUnwantedMapButtons() {
+  document
+    .querySelectorAll(
+      "#todayReceivedDrawerBox button[data-ps-map='1'], " +
+      "#fieldActivityModal button[data-ps-map='1'], " +
+      "#historyPopupModal button[data-ps-map='1'], " +
+      "#generalVisitModal button[data-ps-map='1'], " +
+      "#fertModal button[data-ps-map='1'], " +
+      "#monthGardenModal button[data-ps-map='1'], " +
+      "#supervisorModal button[data-ps-map='1'], " +
+      "#nblActiveClusterBar button[data-ps-map='1'], " +
+      "form button[data-ps-map='1']"
+    )
+    .forEach((btn) => btn.remove());
+}
+
 function bindHarvestButtons() {
+  cleanupUnwantedMapButtons();
   const candidates = document.querySelectorAll("button, a, div[role='button'], span[role='button']");
   candidates.forEach((el) => {
     if (!el || !el.parentNode || el.closest("#psPlotModal") || el.closest("#nblTurfModal")) return;
-    if (el.closest("form")) return;
-    if (el.dataset.psBound === "1" || el.dataset.psMap === "1") return;
+    if (el.dataset.psMap === "1" || el.dataset.psBound === "1") return;
+    if (
+      el.closest("form") ||
+      el.closest("#todayReceivedDrawerBox") ||
+      el.closest("#fieldActivityModal") ||
+      el.closest("#historyPopupModal") ||
+      el.closest("#generalVisitModal") ||
+      el.closest("#fertModal") ||
+      el.closest("#monthGardenModal") ||
+      el.closest("#supervisorModal") ||
+      el.closest("#nblActiveClusterBar")
+    ) return;
+
+    const oc = (el.getAttribute("onclick") || "").trim();
+    const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+
+    const fnMatch = oc.match(/selectfarmerforharvest\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/i);
+    if (!fnMatch) return;
+
+    if (
+      /delete|save|link/i.test(oc) ||
+      txt.includes("link to harvest") ||
+      txt.includes("save harvest")
+    ) return;
 
     const parent = el.parentNode;
     if (parent.querySelector("button[data-ps-map='1']")) {
@@ -4660,23 +4783,10 @@ function bindHarvestButtons() {
       return;
     }
 
-    const oc = el.getAttribute("onclick") || "";
-    const txt = (el.innerText || el.textContent || "").trim().toLowerCase();
-
-    if (oc.toLowerCase().includes("saveharvest") || txt.includes("save harvest")) return;
-
-    const idxMatch = oc.match(/(\d+)\s*,\s*(\d+)/);
-    const isHarvest =
-      Boolean(idxMatch) ||
-      oc.toLowerCase().includes("harvest") ||
-      txt.includes("harvest");
-
-    if (!isHarvest) return;
-
     el.dataset.psBound = "1";
 
-    const fIdx = idxMatch ? Number(idxMatch[1]) : 0;
-    const lIdx = idxMatch ? Number(idxMatch[2]) : 0;
+    const fIdx = Number(fnMatch[1]);
+    const lIdx = Number(fnMatch[2]);
 
     const mapBtn = document.createElement("button");
     mapBtn.type = "button";
@@ -4699,7 +4809,6 @@ function bindHarvestButtons() {
     parent.insertBefore(mapBtn, el.nextSibling);
   });
 }
-
 (function () {
   if (window.__NBL_MAP_FIXED_V10__) return;
   window.__NBL_MAP_FIXED_V10__ = true;
@@ -5591,7 +5700,6 @@ function bindHarvestButtons() {
     st.editingTarget = null;
     clearTemp();
     loadFromStorage();
-
     const pCol = document.getElementById("tmPlotColor");
     const bCol = document.getElementById("tmBoundColor");
     if (pCol) pCol.value = st.plotColor;
