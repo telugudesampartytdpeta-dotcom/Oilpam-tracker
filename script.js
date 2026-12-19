@@ -3809,11 +3809,12 @@ function saveNewFarmerLand() {
 
       const mergedToPush = mergeFarmerRecords(existingList, farmers);
 
-      await fetch(url, {
+      const putRes = await fetch(url, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(mergedToPush)
       });
+      if (!putRes.ok) throw new Error(`Cluster data write failed: HTTP ${putRes.status}`);
 
       const totalAcres = mergedToPush.reduce((sum, f) => {
         return sum + (f.lands || []).reduce((ls, l) => ls + (parseFloat(l.area) || 0), 0);
@@ -3828,7 +3829,7 @@ function saveNewFarmerLand() {
         if (rawKey) kataPatch[rawKey] = summary;
       });
 
-      await Promise.all([
+      const patchResults = await Promise.all([
         fetch(`${DB_URL}/clusters/${encodeURIComponent(cKey)}.json`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -3848,8 +3849,13 @@ function saveNewFarmerLand() {
           body: JSON.stringify(kataPatch)
         })
       ]);
+      const failedPatch = patchResults.find(r => !r.ok);
+      if (failedPatch) throw new Error(`Cluster summary write failed: HTTP ${failedPatch.status}`);
+      console.info(`Firebase sync successful: cluster ${cKey}, ${mergedToPush.length} farmers`);
+      return { ok: true, cluster: cKey, count: mergedToPush.length };
     } catch (e) {
-      console.warn("Cluster Firebase sync pending:", e);
+      console.error("Cluster Firebase sync failed:", e);
+      throw e;
     }
   }
 
