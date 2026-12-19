@@ -134,6 +134,12 @@ function getLandOldId(land) {
     return String(land.oldLandId || land.old_land_id || land["Old Land ID"] || "").trim();
 }
 
+function _isEmptyOrNa(val) {
+  if (val === null || val === undefined) return true;
+  const s = String(val).trim().toLowerCase();
+  return !s || s === "n/a" || s === "na" || s === "-" || s === "null" || s === "undefined";
+}
+
 function getLandSurveyNumber(land, farmer) {
   const findSurvey = (obj) => {
     if (!obj || typeof obj !== "object") return "";
@@ -144,18 +150,73 @@ function getLandSurveyNumber(land, farmer) {
         key === "landsurveynumber" ||
         key === "surveyno" ||
         key === "surveynumber" ||
-        key === "syno"
+        key === "syno" ||
+        key === "plotsurveyno"
       ) {
         const val = String(v ?? "").trim();
-        if (val && val.toUpperCase() !== "NA" && val.toUpperCase() !== "N/A") {
-          return val;
-        }
+        if (!_isEmptyOrNa(val)) return val;
       }
     }
     return "";
   };
 
-  return findSurvey(land) || findSurvey(farmer) || "";
+  const direct = findSurvey(land) || findSurvey(farmer);
+  if (direct) return direct;
+
+  try {
+    const map = JSON.parse(localStorage.getItem("nbl_land_report_map_v1") || "{}");
+    const lid = String((land && (land.landId || land.id)) || "").trim();
+    if (lid && map.byLandId && map.byLandId[lid] && !_isEmptyOrNa(map.byLandId[lid].survey)) {
+      return String(map.byLandId[lid].survey).trim();
+    }
+    const oid = String((farmer && (farmer.owner || farmer.ownerId)) || "").trim();
+    const cid = String((land && land.cluster) || (farmer && farmer.cluster) || "").trim();
+    if (oid && map.byOwnerCluster) {
+      const rec = map.byOwnerCluster[`${cid}_${oid}`] || map.byOwnerCluster[`*_${oid}`];
+      if (rec && !_isEmptyOrNa(rec.survey)) return String(rec.survey).trim();
+    }
+  } catch (_) {}
+
+  return "";
+}
+
+function getLandRevenueVillage(land, farmer) {
+  const findVillage = (obj) => {
+    if (!obj || typeof obj !== "object") return "";
+    for (const [k, v] of Object.entries(obj)) {
+      const key = k.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (
+        key === "revenuevillage" ||
+        key === "revvillage" ||
+        key === "village" ||
+        key === "villagename" ||
+        key === "grama"
+      ) {
+        const val = String(v ?? "").trim();
+        if (!_isEmptyOrNa(val)) return val;
+      }
+    }
+    return "";
+  };
+
+  const direct = findVillage(land) || findVillage(farmer);
+  if (direct) return direct;
+
+  try {
+    const map = JSON.parse(localStorage.getItem("nbl_land_report_map_v1") || "{}");
+    const lid = String((land && (land.landId || land.id)) || "").trim();
+    if (lid && map.byLandId && map.byLandId[lid] && !_isEmptyOrNa(map.byLandId[lid].village)) {
+      return String(map.byLandId[lid].village).trim();
+    }
+    const oid = String((farmer && (farmer.owner || farmer.ownerId)) || "").trim();
+    const cid = String((land && land.cluster) || (farmer && farmer.cluster) || "").trim();
+    if (oid && map.byOwnerCluster) {
+      const rec = map.byOwnerCluster[`${cid}_${oid}`] || map.byOwnerCluster[`*_${oid}`];
+      if (rec && !_isEmptyOrNa(rec.village)) return String(rec.village).trim();
+    }
+  } catch (_) {}
+
+  return "";
 }
 
 
@@ -300,7 +361,8 @@ function mergeLandObjects(baseLand, incLand) {
     const cur = Object.assign({}, b, {
         landId: String(b.landId || i.landId || "").trim(),
         oldLandId: getLandOldId(b) || getLandOldId(i),
-        surveyNumber: getLandSurveyNumber(b) || getLandSurveyNumber(i),
+        surveyNumber: getLandSurveyNumber(i) || getLandSurveyNumber(b),
+        revenueVillage: getLandRevenueVillage(i) || getLandRevenueVillage(b),
         history: Array.isArray(b.history) ? b.history.map(cloneShallow) : []
     });
     if (i.cluster && !cur.cluster) cur.cluster = i.cluster;
@@ -388,6 +450,7 @@ function deduplicateFarmersList(list) {
         if (inc.phone && !target.phone) target.phone = inc.phone;
         if (inc.cluster && !target.cluster) target.cluster = inc.cluster;
         if (inc.surveyNumber && !target.surveyNumber) target.surveyNumber = inc.surveyNumber;
+        if (inc.revenueVillage && !target.revenueVillage) target.revenueVillage = inc.revenueVillage;
 
         target.lands = deduplicateLandsArray([...(target.lands || []), ...cleanLands]);
 
@@ -536,9 +599,9 @@ function buildSearchIndex() {
     farmerSearchMap.clear();
     farmers.forEach((farmer, idx) => {
         const sup1600 = extract1600SupplierId(farmer);
-        const landIds = (farmer.lands || []).map(l => `${l.plantYear || ""} ${l.landId || ""} ${getLandOldId(l)} ${getLandSurveyNumber(l, farmer)}`).join(" ");
+        const landIds = (farmer.lands || []).map(l => `${l.plantYear || ""} ${l.landId || ""} ${getLandOldId(l)} ${getLandSurveyNumber(l, farmer)} ${getLandRevenueVillage(l, farmer)}`).join(" ");
         const actStr = (farmer.fieldActivities || []).map(a => `${a.faName || ""} ${a.activity || ""} ${a.landId || ""} ${a.oldLandId || ""} ${a.supplierName || ""} ${a.notes || ""}`).join(" ");
-        const key = `${farmer.name || ""} ${farmer.owner || ""} ${sup1600} ${farmer.phone || ""} ${farmer.supplier || ""} ${farmer.cluster || ""} ${farmer.surveyNumber || ""} ${landIds} ${actStr}`.toLowerCase();
+        const key = `${farmer.name || ""} ${farmer.owner || ""} ${sup1600} ${farmer.phone || ""} ${farmer.supplier || ""} ${farmer.cluster || ""} ${farmer.surveyNumber || ""} ${farmer.revenueVillage || ""} ${landIds} ${actStr}`.toLowerCase();
         farmerSearchMap.set(idx, key);
     });
 }
@@ -552,6 +615,7 @@ const throttledCloudPush = throttle(() => {
 
 function saveData() {
     cleanupDuplicates();
+    window.farmers = farmers;
     try {
         const dataStr = JSON.stringify(farmers);
         localStorage.setItem("nbl_farmers_data", dataStr);
@@ -634,6 +698,7 @@ function buildSingleFarmerCardHtml(farmer, fIdx) {
     const actCount = farmer.fieldActivities ? farmer.fieldActivities.length : 0;
     const sup1600 = extract1600SupplierId(farmer) || "N/A";
     const farmerSurveyNo = getLandSurveyNumber(null, farmer);
+    const farmerVillage = getLandRevenueVillage(null, farmer) || "N/A";
 
     let landsHtml = "";
     if (farmer.lands && farmer.lands.length > 0) {
@@ -645,12 +710,14 @@ function buildSingleFarmerCardHtml(farmer, fIdx) {
                 : "";
             const oldLandVal = getLandOldId(land);
             const surveyVal = getLandSurveyNumber(land, farmer) || "N/A";
+            const villageVal = getLandRevenueVillage(land, farmer) || farmerVillage;
             landsHtml += `
             <div style="background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #10b981; padding:10px 12px; margin-top:8px; border-radius:6px; font-size:12px;">
                 <div>
                     <strong style="color:#0f172a;">${plantYearDisplay}Land ID: <span style="color:#2563eb;">${escapeHtml(land.landId)}</span></strong>
                     <span style="color:#64748b; margin-left:8px;">(${escapeHtml(land.area)} Acres)</span>
                     <div style="color:#475569; font-size:11.5px; margin-top:3px;"><strong>Survey No:</strong> <span style="color:#1d4ed8; font-weight:700;">${escapeHtml(surveyVal)}</span></div>
+                    <div style="color:#475569; font-size:11.5px; margin-top:3px;"><strong>Revenue Village:</strong> <span style="color:#0f766e; font-weight:700;">${escapeHtml(villageVal)}</span></div>
                     <div style="color:#475569; font-size:11.5px; margin-top:3px;"><strong>Old Land ID:</strong> <span style="color:#0f766e; font-weight:600;">${escapeHtml(oldLandVal || "N/A")}</span></div>
                     <div style="color:#059669; font-size:11px; margin-top:3px;">Harvests: ${historyCount} records</div>
                 </div>
@@ -3044,7 +3111,8 @@ function processImportFile(file) {
                 const sup1600 = clean1600Token(rawSup);
                 const landId = getFieldValue(row, ["Farmer/Land ID", "Land ID", "LandID", "Plot ID", "PlotID"]);
                 const oldLandId = getFieldValue(row, ["Old Land ID", "OldLandID", "Old_Land_ID", "Old ID"]);
-                const surveyNumber = getFieldValue(row, ["Survey Number", "Survey No.", "Survey No", "SurveyNo", "Survey_No", "Survey_Number", "Sy No", "Sy.No"]);
+                const surveyNumber = getFieldValue(row, ["Survey Number", "Survey No.", "Survey No", "SurveyNo", "Survey_No", "Survey_Number", "Sy No", "Sy.No", "Sy No/Sub Division No", "Survey No/Sub Division No", "Land Survey No", "Land Survey Number", "Plot Survey No", "Surv No"]);
+                const revenueVillage = getFieldValue(row, ["Revenue Village", "Revenue Village Name", "Revenue_Village", "RevenueVillage", "Rev Village", "Rev. Village", "Rev Village Name", "Village Name", "Village", "Grama", "Gramam"]);
                 const area = parseFloat(getFieldValue(row, ["Area Proposed", "Acres", "Area", "No. of Acres Harvesting"])) || 0;
                 const phoneNum = getFieldValue(row, ["Phone Number", "Phone", "Mobile", "Cell"]);
                 const plantYear = getFieldValue(row, ["Year of plantation", "Plantation Year", "Planting Year", "Plant Year", "Year"]);
@@ -3069,7 +3137,8 @@ function processImportFile(file) {
                 if (targetFarmer) {
                     if (clusterNo && !targetFarmer.cluster) targetFarmer.cluster = clusterNo;
                     if (phoneNum && !targetFarmer.phone) targetFarmer.phone = phoneNum;
-                    if (surveyNumber && !targetFarmer.surveyNumber) targetFarmer.surveyNumber = surveyNumber;
+                    if (surveyNumber && _isEmptyOrNa(targetFarmer.surveyNumber)) targetFarmer.surveyNumber = surveyNumber;
+                    if (revenueVillage && _isEmptyOrNa(targetFarmer.revenueVillage)) targetFarmer.revenueVillage = revenueVillage;
                     if (sup1600 && !targetFarmer.supplierId) targetFarmer.supplierId = sup1600;
                     if (sup1600 && !targetFarmer.sap) targetFarmer.sap = sup1600;
                     if (supplierName && !targetFarmer.supplier) targetFarmer.supplier = supplierName;
@@ -3085,6 +3154,7 @@ function processImportFile(file) {
                         phone: phoneNum,
                         cluster: clusterNo,
                         surveyNumber: surveyNumber,
+                        revenueVillage: revenueVillage,
                         lands: [],
                         generalVisits: [],
                         fertilizerHistory: [],
@@ -3104,6 +3174,7 @@ function processImportFile(file) {
                             landId: landId,
                             oldLandId: oldLandId,
                             surveyNumber: surveyNumber,
+                            revenueVillage: revenueVillage,
                             cluster: clusterNo,
                             area: area,
                             plantYear: plantYear || "N/A",
@@ -3112,7 +3183,8 @@ function processImportFile(file) {
                         targetFarmer.lands.push(existingLand);
                     } else {
                         if (oldLandId && !existingLand.oldLandId) existingLand.oldLandId = oldLandId;
-                        if (surveyNumber && !existingLand.surveyNumber) existingLand.surveyNumber = surveyNumber;
+                        if (surveyNumber && _isEmptyOrNa(existingLand.surveyNumber)) existingLand.surveyNumber = surveyNumber;
+                        if (revenueVillage && _isEmptyOrNa(existingLand.revenueVillage)) existingLand.revenueVillage = revenueVillage;
                         if (area > 0) existingLand.area = area;
                         if (plantYear) existingLand.plantYear = plantYear;
                     }
@@ -3423,7 +3495,8 @@ function saveNewFarmerLand() {
       const sup1600 = clean1600Token(rawSup);
       const landId = getFieldValue(row, ["Farmer/Land ID", "Land ID", "LandID", "Plot ID", "PlotID"]);
       const oldLandId = getFieldValue(row, ["Old Land ID", "OldLandID", "Old_Land_ID", "Old ID"]);
-      const surveyNumber = getFieldValue(row, ["Survey Number", "Survey No.", "Survey No", "SurveyNo", "Survey_No", "Survey_Number", "Sy No", "Sy.No"]);
+      const surveyNumber = getFieldValue(row, ["Survey Number", "Survey No.", "Survey No", "SurveyNo", "Survey_No", "Survey_Number", "Sy No", "Sy.No", "Sy No/Sub Division No", "Survey No/Sub Division No", "Land Survey No", "Land Survey Number", "Plot Survey No", "Surv No"]);
+                const revenueVillage = getFieldValue(row, ["Revenue Village", "Revenue Village Name", "Revenue_Village", "RevenueVillage", "Rev Village", "Rev. Village", "Rev Village Name", "Village Name", "Village", "Grama", "Gramam"]);
       const area = parseFloat(getFieldValue(row, ["Area Proposed", "Acres", "Area", "No. of Acres Harvesting"])) || 0;
       const phoneNum = getFieldValue(row, ["Phone Number", "Phone", "Mobile", "Cell"]);
       const plantYear = getFieldValue(row, ["Year of plantation", "Plantation Year", "Planting Year", "Plant Year", "Year"]);
@@ -3455,6 +3528,7 @@ function saveNewFarmerLand() {
           phone: phoneNum,
           cluster: clusterDisplay,
           surveyNumber: surveyNumber,
+          revenueVillage: revenueVillage,
           lands: [],
           generalVisits: [],
           fertilizerHistory: [],
@@ -3464,7 +3538,8 @@ function saveNewFarmerLand() {
       } else {
         if (farmerName && (!targetFarmer.name || targetFarmer.name === "Unknown Farmer")) targetFarmer.name = farmerName;
         if (phoneNum && !targetFarmer.phone) targetFarmer.phone = phoneNum;
-        if (surveyNumber && !targetFarmer.surveyNumber) targetFarmer.surveyNumber = surveyNumber;
+        if (surveyNumber && _isEmptyOrNa(targetFarmer.surveyNumber)) targetFarmer.surveyNumber = surveyNumber;
+                    if (revenueVillage && _isEmptyOrNa(targetFarmer.revenueVillage)) targetFarmer.revenueVillage = revenueVillage;
         if (sup1600 && !targetFarmer.supplierId) targetFarmer.supplierId = sup1600;
         if (sup1600 && !targetFarmer.sap) targetFarmer.sap = sup1600;
         if (supplierName && !targetFarmer.supplier) targetFarmer.supplier = supplierName;
@@ -3481,6 +3556,7 @@ function saveNewFarmerLand() {
             landId: landId,
             oldLandId: oldLandId,
             surveyNumber: surveyNumber,
+            revenueVillage: revenueVillage,
             cluster: clusterDisplay,
             area: area,
             plantYear: plantYear || "N/A",
@@ -3489,7 +3565,8 @@ function saveNewFarmerLand() {
           targetFarmer.lands.push(existingLand);
         } else {
           if (oldLandId && !existingLand.oldLandId) existingLand.oldLandId = oldLandId;
-          if (surveyNumber && !existingLand.surveyNumber) existingLand.surveyNumber = surveyNumber;
+          if (surveyNumber && _isEmptyOrNa(existingLand.surveyNumber)) existingLand.surveyNumber = surveyNumber;
+                        if (revenueVillage && _isEmptyOrNa(existingLand.revenueVillage)) existingLand.revenueVillage = revenueVillage;
           if (area > 0) existingLand.area = area;
           if (plantYear) existingLand.plantYear = plantYear;
         }
@@ -4491,7 +4568,8 @@ function saveNewFarmerLand() {
             const sup1600 = typeof clean1600Token === "function" ? clean1600Token(rawSup) : rawSup;
             const landId = getVal(row, ["Farmer/Land ID", "Land ID", "LandID", "Plot ID", "PlotID"]);
             const oldLandId = getVal(row, ["Old Land ID", "OldLandID", "Old_Land_ID", "Old ID"]);
-            const surveyNumber = getVal(row, ["Survey Number", "Survey No.", "Survey No", "SurveyNo", "Survey_No", "Survey_Number", "Sy No", "Sy.No"]);
+            const surveyNumber = getVal(row, ["Survey Number", "Survey No.", "Survey No", "SurveyNo", "Survey_No", "Survey_Number", "Sy No", "Sy.No", "Sy No/Sub Division No", "Survey No/Sub Division No", "Land Survey No", "Land Survey Number", "Plot Survey No", "Surv No"]);
+            const revenueVillage = getVal(row, ["Revenue Village", "Revenue Village Name", "Revenue_Village", "RevenueVillage", "Rev Village", "Rev. Village", "Rev Village Name", "Village Name", "Village", "Grama", "Gramam"]);
             const area = parseFloat(getVal(row, ["Area Proposed", "Acres", "Area", "No. of Acres Harvesting"])) || 0;
             const phoneNum = getVal(row, ["Phone Number", "Phone", "Mobile", "Cell"]);
             const plantYear = getVal(row, ["Year of plantation", "Plantation Year", "Planting Year", "Plant Year", "Year"]);
@@ -4522,6 +4600,7 @@ function saveNewFarmerLand() {
                     phone: phoneNum,
                     cluster: cLabel,
                     surveyNumber: surveyNumber,
+                    revenueVillage: revenueVillage,
                     lands: [],
                     generalVisits: [],
                     fertilizerHistory: [],
@@ -4531,7 +4610,8 @@ function saveNewFarmerLand() {
             } else {
                 if (farmerName) target.name = farmerName;
                 if (phoneNum) target.phone = phoneNum;
-                if (surveyNumber) target.surveyNumber = surveyNumber;
+                if (surveyNumber && _isEmptyOrNa(target.surveyNumber)) target.surveyNumber = surveyNumber;
+                if (revenueVillage && _isEmptyOrNa(target.revenueVillage)) target.revenueVillage = revenueVillage;
                 if (sup1600) { target.supplierId = sup1600; target.sap = sup1600; }
                 if (supplierName) target.supplier = supplierName;
                 if (cLabel) target.cluster = cLabel;
@@ -4545,6 +4625,7 @@ function saveNewFarmerLand() {
                         landId: landId,
                         oldLandId: oldLandId,
                         surveyNumber: surveyNumber,
+                        revenueVillage: revenueVillage,
                         cluster: cLabel,
                         area: area,
                         plantYear: plantYear || "N/A",
@@ -4554,6 +4635,7 @@ function saveNewFarmerLand() {
                 } else {
                     if (oldLandId) land.oldLandId = oldLandId;
                     if (surveyNumber) land.surveyNumber = surveyNumber;
+                    if (revenueVillage) land.revenueVillage = revenueVillage;
                     if (area > 0) land.area = area;
                     if (plantYear) land.plantYear = plantYear;
                 }
@@ -4585,14 +4667,29 @@ function saveNewFarmerLand() {
 
     function applyFarmersToPage(newFarmers) {
         if (!Array.isArray(newFarmers)) return;
+        // Never replace locally saved farmer/harvest/activity records with an uploaded or cloud list.
+        // Merge incoming records into the current local list so missing rows in a new Excel file
+        // do not delete previously saved data.
+        let mergedForPage = newFarmers;
         if (typeof farmers !== "undefined" && Array.isArray(farmers)) {
+            try {
+                const oldData = JSON.stringify(farmers);
+                if (oldData && oldData !== "[]") {
+                    // Keep one recoverable snapshot before merging/replacing data.
+                    localStorage.setItem("nbl_farmers_data_backup", oldData);
+                }
+            } catch (_) {}
+            mergedForPage = (typeof mergeFarmerRecords === "function")
+                ? mergeFarmerRecords(farmers, newFarmers)
+                : [...farmers, ...newFarmers];
             farmers.length = 0;
-            newFarmers.forEach(f => {
+            mergedForPage.forEach(f => {
                 if (f && typeof f === "object") farmers.push(f);
             });
+            mergedForPage = farmers;
         }
         try {
-            const raw = JSON.stringify(newFarmers);
+            const raw = JSON.stringify(mergedForPage);
             localStorage.setItem("nbl_farmers_data", raw);
             localStorage.setItem("farmersData", raw);
         } catch (_) {}
@@ -4611,18 +4708,18 @@ function saveNewFarmerLand() {
 
         // "Farmer Cards (342) ->" button text kuda update cheyadaniki
         let totalLands = 0;
-        newFarmers.forEach(f => {
+        mergedForPage.forEach(f => {
             totalLands += Array.isArray(f.lands) ? f.lands.length : 0;
         });
         const fcEl = document.getElementById("farmerCount");
         const lcEl = document.getElementById("landCount");
-        if (fcEl) fcEl.innerText = String(newFarmers.length);
+        if (fcEl) fcEl.innerText = String(mergedForPage.length);
         if (lcEl) lcEl.innerText = String(totalLands);
 
         document.querySelectorAll("button, a").forEach(el => {
             const t = (el.textContent || "").trim();
             if (/^farmer cards\s*\(\d+\)\s*→?$/i.test(t)) {
-                el.textContent = `Farmer Cards (${newFarmers.length}) →`;
+                el.textContent = `Farmer Cards (${mergedForPage.length}) →`;
             }
         });
     }
@@ -5700,14 +5797,7 @@ function bindHarvestButtons() {
     }
   };
 
-  if (typeof window.saveData === "function" && !window.__nblSaveDataWrapped) {
-    window.__nblSaveDataWrapped = true;
-    const origSave = window.saveData;
-    window.saveData = function () {
-      origSave.apply(this, arguments);
-      window.__nblScheduleCloudPush();
-    };
-  }
+  // saveData() already calls __nblScheduleCloudPush() internally — no duplicate wrapper needed.
 
   document.addEventListener("DOMContentLoaded", () => renderTopBar("Ready", true));
   setInterval(() => {
