@@ -1828,6 +1828,7 @@ function buildActivityReportRows(startDate = "", endDate = "", includeHarvesting
             if (act.ffbReturnedSupplied) detailsArr.push(`FFB_Returned_Supplied:${act.ffbReturnedSupplied}`);
             if (act.surveyType) detailsArr.push(`Survey:${act.surveyType}`);
 
+            const resolvedSurveyNo = act.surveyNumber || (matchedLand ? getLandSurveyNumber(matchedLand, farmer) : getLandSurveyNumber(null, farmer)) || "";
             rows.push({
                 date: aDate,
                 cluster: farmer.cluster || "",
@@ -1836,6 +1837,7 @@ function buildActivityReportRows(startDate = "", endDate = "", includeHarvesting
                 farmerName: farmer.name || "",
                 landId: resolvedLandId,
                 oldLandId: resolvedOldLandId,
+                surveyNo: resolvedSurveyNo,
                 acres: act.extentAcres || act.totalLand || (firstLand ? firstLand.area : ""),
                 activity: act.activity || "",
                 details: detailsArr.join(" | "),
@@ -1863,7 +1865,7 @@ function downloadActivityCSV(customStart = null, customEnd = null) {
 
     const headers = [
         "S.No", "Date", "Cluster No.", "FA Name", "Owner ID", "Farmer Name",
-        "Land ID", "Old Land ID", "Acres", "Activity", "Activity Details", "Remarks",
+        "Land ID", "Old Land ID", "Survey No.", "Acres", "Activity", "Activity Details", "Remarks",
         "Time-in", "Time-out", "Running Kms"
     ];
     const csvRows = [headers.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")];
@@ -1871,7 +1873,7 @@ function downloadActivityCSV(customStart = null, customEnd = null) {
     rows.forEach((r, idx) => {
         const row = [
             idx + 1, r.date, r.cluster, r.faName, r.ownerId, r.farmerName,
-            r.landId, r.oldLandId, r.acres, r.activity, r.details, r.remarks,
+            r.landId, r.oldLandId, r.surveyNo || "", r.acres, r.activity, r.details, r.remarks,
             r.timeIn, r.timeOut, r.runningKms
         ];
         csvRows.push(row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
@@ -4246,6 +4248,7 @@ function saveNewFarmerLand() {
       farmerName: chosenFarmer.name,
       ownerId: chosenFarmer.owner || "",
       landId: chosenLand ? chosenLand.landId : "",
+      surveyNumber: (typeof getLandSurveyNumber === "function") ? getLandSurveyNumber(chosenLand, chosenFarmer) : "",
       acres: acresVal,
       tons: tonsVal,
       weight: tonsVal,
@@ -4650,10 +4653,22 @@ function saveNewFarmerLand() {
             const label = (list[0] && list[0].cluster) || cKey;
             const totalAcres = list.reduce((sum, f) => sum + (f.lands || []).reduce((ls, l) => ls + (parseFloat(l.area) || 0), 0), 0);
 
+            const existingRes = await fetch(`${DB_URL}/cluster_data/${encodeURIComponent(cKey)}/farmers.json?t=${Date.now()}`);
+            const existingRaw = existingRes.ok ? await existingRes.json() : null;
+            const existingList = Array.isArray(existingRaw)
+                ? existingRaw
+                : existingRaw && typeof existingRaw === "object"
+                    ? Object.values(existingRaw)
+                    : [];
+            const mergedList = (typeof mergeFarmerRecords === "function")
+                ? mergeFarmerRecords(existingList, list)
+                : list;
+            const mergedTotalAcres = mergedList.reduce((sum, f) => sum + (f.lands || []).reduce((ls, l) => ls + (parseFloat(l.area) || 0), 0), 0);
+
             await fetch(`${DB_URL}/cluster_data/${encodeURIComponent(cKey)}/farmers.json`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(list)
+                body: JSON.stringify(mergedList)
             });
 
             await fetch(`${DB_URL}/clusters/${encodeURIComponent(cKey)}.json`, {
@@ -4663,15 +4678,15 @@ function saveNewFarmerLand() {
                     clusterKey: cKey,
                     cluster: label,
                     name: label,
-                    farmersCount: list.length,
-                    totalAcres: Number(totalAcres.toFixed(2)),
-                    farmers: list,
+                    farmersCount: mergedList.length,
+                    totalAcres: Number(mergedTotalAcres.toFixed(2)),
+                    farmers: mergedList,
                     updatedAt: new Date().toISOString()
                 })
             });
 
             if (activeCKey && activeCKey === cKey) {
-                applyFarmersToPage(list);
+                applyFarmersToPage(mergedList);
             }
 
             done++;
@@ -5580,4 +5595,126 @@ function bindHarvestButtons() {
     hideDuplicateModals();
     bindHarvestButtons();
   }, 1200);
+})();
+(function () {
+  const DB_URL = "https://oilpam-tracker-default-rtdb.firebaseio.com";
+  const SESSION_KEY = "nbl_active_cluster_session_v1";
+
+  function getActiveClusterKey() {
+    try {
+      const raw =
+        sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && parsed.clusterKey ? String(parsed.clusterKey).trim() : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function clearClusterSession() {
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(SESSION_KEY);
+    } catch (_) {}
+  }
+
+  function renderTopBar(stateText, isCloud) {
+    const cKey = getActiveClusterKey();
+    if (!cKey) {
+      // Login avvakunda unnapudu "Local • N/A (Offline)" bar kanipinchakunda hide chestham
+      const oldBar = document.getElementById("nblActiveClusterBar");
+      if (oldBar) oldBar.style.display = "none";
+      return;
+    }
+
+    let bar = document.getElementById("nblActiveClusterBar");
+    if (!bar && document.body) {
+      bar = document.createElement("div");
+      bar.id = "nblActiveClusterBar";
+      document.body.prepend(bar);
+    }
+    if (!bar) return;
+
+    bar.style.cssText =
+      "display:flex!important;justify-content:space-between!important;align-items:center!important;" +
+      "gap:8px!important;background:#0f172a!important;color:#fff!important;padding:6px 10px!important;" +
+      "font-size:12px!important;flex-wrap:nowrap!important;";
+
+    const badge = isCloud ? "🟢 Firebase" : "🟡 Local";
+    let statusEl = document.getElementById("nblSyncStatusText");
+    if (!statusEl) {
+      statusEl = document.createElement("span");
+      statusEl.id = "nblSyncStatusText";
+      statusEl.style.cssText = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0;";
+      bar.prepend(statusEl);
+    }
+    statusEl.innerHTML = `${badge} • Cl: <strong>${cKey}</strong> (${stateText})`;
+
+    let btn = document.getElementById("nblSwitchClusterBtn");
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "nblSwitchClusterBtn";
+      btn.type = "button";
+      btn.textContent = "Logout";
+      bar.appendChild(btn);
+    } else {
+      btn.textContent = "Logout";
+    }
+
+    // Compact size (global button width:100% ni override chesthundhi)
+    btn.style.cssText =
+      "width:auto!important;min-width:0!important;max-width:none!important;flex:0 0 auto!important;" +
+      "background:#f59e0b!important;color:#0f172a!important;border:none!important;border-radius:6px!important;" +
+      "padding:4px 10px!important;font-size:11.5px!important;font-weight:700!important;line-height:1.2!important;" +
+      "cursor:pointer!important;white-space:nowrap!important;margin:0!important;";
+
+    if (!btn.dataset.logoutBound) {
+      btn.dataset.logoutBound = "1";
+      btn.addEventListener("click", () => {
+        clearClusterSession();
+        bar.style.display = "none";
+        const overlay = document.getElementById("nblClusterLoginScreen");
+        if (overlay) {
+          overlay.style.display = "flex";
+        } else {
+          location.reload();
+        }
+      });
+    }
+  }
+
+  const origPush = window.__nblScheduleCloudPush;
+  window.__nblScheduleCloudPush = async function () {
+    const cKey = getActiveClusterKey();
+    if (!cKey) return;
+    renderTopBar("Syncing...", true);
+    try {
+      if (typeof origPush === "function") await origPush();
+      const res = await fetch(
+        `${DB_URL}/cluster_data/${encodeURIComponent(cKey)}/farmers.json?t=${Date.now()}`
+      );
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      renderTopBar("Synced", true);
+    } catch (_) {
+      renderTopBar("Offline", false);
+    }
+  };
+
+  if (typeof window.saveData === "function" && !window.__nblSaveDataWrapped) {
+    window.__nblSaveDataWrapped = true;
+    const origSave = window.saveData;
+    window.saveData = function () {
+      origSave.apply(this, arguments);
+      window.__nblScheduleCloudPush();
+    };
+  }
+
+  document.addEventListener("DOMContentLoaded", () => renderTopBar("Ready", true));
+  setInterval(() => {
+    const cKey = getActiveClusterKey();
+    if (cKey) {
+      const btn = document.getElementById("nblSwitchClusterBtn");
+      if (!btn || btn.textContent !== "Logout") renderTopBar("Ready", true);
+    }
+  }, 1500);
 })();
