@@ -8,27 +8,43 @@
     <!-- SheetJS (Excel ఫైల్స్ రీడ్ & రైట్ చేయడానికి) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <style>
-        /* Kindhaki white wash / extra empty space fix */
+        /* Kindhaki extra white scroll & slide height fix */
         html,
         body {
             margin: 0;
             padding: 0;
-            min-height: 100dvh;
             background-color: #f1f5f9;
             overflow-x: hidden;
         }
 
-        .slide-viewport,
-        .slide-track,
-        .slide-screen,
-        .slide-screen > .container {
-            min-height: 100dvh;
+        #appViewport.slide-viewport {
+            width: 100%;
+            overflow: hidden;
+            background-color: #f1f5f9;
+        }
+
+        #slideTrack.slide-track {
+            display: flex;
+            align-items: flex-start;
+            width: 200%;
+            overflow: hidden;
+            background-color: #f1f5f9;
+        }
+
+        .slide-screen {
+            width: 50%;
+            flex: 0 0 50%;
+            min-height: 0;
+            height: auto;
             background-color: #f1f5f9;
             box-sizing: border-box;
         }
 
         .slide-screen > .container {
-            padding-bottom: 24px;
+            min-height: 0;
+            background-color: #f1f5f9;
+            padding-bottom: 18px;
+            box-sizing: border-box;
         }
 
         /* Only 10-Days Alerts visible outside; other tools open inside More Tools */
@@ -343,8 +359,6 @@
     <script src="script.js"></script>
     <!-- FA డేటాను క్లౌడ్‌లోకి పంపే కోడ్ -->
     <script type="module">
-      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-      import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
       const firebaseConfig = {
         apiKey: "YOUR_API_KEY",
@@ -355,10 +369,17 @@
         appId: "YOUR_APP_ID"
       };
 
-      const app = initializeApp(firebaseConfig);
-      const db = getFirestore(app);
+      // Firebase credentials are optional for local Acode preview.
+      // Cloud sync starts only after real Firebase credentials are entered.
+      if (firebaseConfig.apiKey !== "YOUR_API_KEY" &&
+          firebaseConfig.projectId !== "YOUR_PROJECT_ID" &&
+          firebaseConfig.authDomain !== "YOUR_PROJECT.firebaseapp.com") {
+        const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js");
+        const { getFirestore, doc, setDoc } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
 
-      window.syncClusterToSupervisorCloud = async function(farmersList, faName) {
+        window.syncClusterToSupervisorCloud = async function(farmersList, faName) {
         try {
           const clusterMap = {};
 
@@ -436,6 +457,9 @@
           originalSaveData.apply(this, arguments);
           window.syncClusterToSupervisorCloud(window.farmers || [], window.currentFAName || "");
         };
+      }
+      
+      
       }
     </script>
 
