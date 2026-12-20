@@ -1,362 +1,205 @@
 <!DOCTYPE html>
 <html lang="te">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Oil Palm Harvester Tracker</title>
-    <link rel="stylesheet" href="style.css">
-    <!-- SheetJS (Excel ఫైల్స్ రీడ్ & రైట్ చేయడానికి) -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <style>
-        /* Kindhaki extra white scroll & slide height fix */
-        html,
-        body {
-            margin: 0;
-            padding: 0;
-            background-color: #f1f5f9;
-            overflow-x: hidden;
-        }
-
-        #appViewport.slide-viewport {
-            width: 100%;
-            overflow: hidden;
-            background-color: #f1f5f9;
-        }
-
-        #slideTrack.slide-track {
-            display: flex;
-            align-items: flex-start;
-            width: 200%;
-            overflow: hidden;
-            background-color: #f1f5f9;
-        }
-
-        .slide-screen {
-            width: 50%;
-            flex: 0 0 50%;
-            min-height: 0;
-            height: auto;
-            background-color: #f1f5f9;
-            box-sizing: border-box;
-        }
-
-        .slide-screen > .container {
-            min-height: 0;
-            background-color: #f1f5f9;
-            padding-bottom: 18px;
-            box-sizing: border-box;
-        }
-
-        /* Only 10-Days Alerts visible outside; other tools open inside More Tools */
-        .toolbar-strip.compact-alert-strip {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 10px;
-        }
-
-        .btn-more-tools-toggle {
-            background-color: #1e293b;
-            color: #ffffff;
-            border: none;
-            border-radius: 10px;
-            padding: 9px 14px;
-            font-size: 13px;
-            font-weight: 700;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .more-tools-drawer {
-            display: none;
-            background-color: #ffffff;
-            border: 1px solid #cbd5e1;
-            border-radius: 12px;
-            padding: 12px 14px;
-            margin-top: 10px;
-            margin-bottom: 14px;
-            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
-        }
-
-        .more-tools-drawer.open {
-            display: block;
-        }
-
-        .more-tools-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 10px;
-            padding-bottom: 8px;
-            border-bottom: 1px solid #e2e8f0;
-            font-size: 13.5px;
-            font-weight: 700;
-            color: #0f172a;
-        }
-
-        .more-tools-close-btn {
-            background: #f1f5f9;
-            color: #334155;
-            border: 1px solid #cbd5e1;
-            border-radius: 6px;
-            padding: 4px 10px;
-            font-size: 12px;
-            font-weight: 600;
-            cursor: pointer;
-        }
-
-        .more-tools-grid {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-            align-items: center;
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Oil Palm Harvester Tracker (SuriBase)</title>
+  <style>
+    :root { --green: #166534; --bg: #f3f4f6; --card: #ffffff; --text: #111827; --muted: #6b7280; --border: #e5e7eb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+    header { background: var(--green); color: #fff; padding: 18px 16px; text-align: center; }
+    header h1 { margin: 0; font-size: 22px; }
+    header p { margin: 6px 0 0; font-size: 13px; opacity: 0.92; }
+    .container { max-width: 720px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+    .slide-card { background: linear-gradient(135deg, #0f766e, #0284c7); color: #fff; border-radius: 16px; padding: 18px; }
+    .slide-btn { width: 100%; background: #fff; color: #0f172a; border: 0; border-radius: 12px; padding: 13px 16px; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .stat-card, .box { background: var(--card); border-radius: 16px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+    .stat-card { text-align: center; }
+    .stat-num { font-size: 24px; font-weight: 800; color: var(--green); }
+    .stat-label { margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .alert-pill { display: inline-flex; align-items: center; gap: 8px; background: #fee2e2; color: #991b1b; padding: 8px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; margin-bottom: 10px; }
+    .dark-btn, .primary-btn, .ghost-btn { width: 100%; border: 0; border-radius: 12px; padding: 12px 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .dark-btn { background: #1f2937; color: #fff; }
+    .primary-btn { background: var(--green); color: #fff; }
+    .ghost-btn { background: #eef2f7; color: var(--text); }
+    .tools-panel { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); gap: 10px; }
+    .tools-panel.open { display: grid; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+    input, select { width: 100%; padding: 11px 12px; border: 1px solid #d1d5db; border-radius: 10px; font-size: 14px; margin-bottom: 10px; background: #fff; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .list { display: grid; gap: 10px; margin-top: 10px; }
+    .item { border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .item small { color: var(--muted); display: block; margin-top: 3px; }
+    .del-btn { background: #fee2e2; color: #991b1b; border: 0; border-radius: 8px; padding: 7px 10px; font-weight: 700; cursor: pointer; }
+  </style>
 </head>
 <body>
+  <header>
+    <h1>Oil Palm Harvester Tracker</h1>
+    <p>SuriBase Connected • రైతులు &amp; హార్వెస్ట్ యాప్</p>
+  </header>
 
-    <header>
-        <h1>Oil Palm Harvester Tracker</h1>
-        <p>రైతులు మరియు హార్వెస్ట్ వివరాల నిర్వహణ యాప్</p>
-    </header>
+  <main class="container">
+    <section class="slide-card">
+      <h2 style="margin:0 0 6px;">Farmer Cards Slide</h2>
+      <p style="margin:0 0 14px;font-size:13px;">రైతుల కార్డ్లు, తోటలు, Activities &amp; History చూడటానికి స్లైడ్ చేయండి</p>
+      <button class="slide-btn" id="farmerCardsBtn" type="button">Farmer Cards (0) →</button>
+    </section>
 
-    <div id="appViewport" class="slide-viewport">
-        <div id="slideTrack" class="slide-track">
+    <section class="grid-2">
+      <div class="stat-card"><div class="stat-num" id="activeFarmersCount">0</div><div class="stat-label">Active Farmers</div></div>
+      <div class="stat-card"><div class="stat-num" id="activeLandsCount">0</div><div class="stat-label">Active Lands</div></div>
+      <div class="stat-card"><div class="stat-num" id="activeTasksCount">0</div><div class="stat-label">Active Tasks</div></div>
+      <div class="stat-card"><div class="stat-num" id="todayAlertsCount">0</div><div class="stat-label">Today Harvest Alerts</div></div>
+      <div class="stat-card"><div class="stat-num" id="todayHarvestTons">0 (0.00 Tons)</div><div class="stat-label">Total Today Harvest</div></div>
+      <div class="stat-card"><div class="stat-num" id="totalTonsCount">0</div><div class="stat-label">Total Tons</div></div>
+    </section>
 
-            <!-- =====================================================
-                 SLIDE 1: FIRST INTERFACE (DASHBOARD + HARVEST + TOOLS)
-            ====================================================== -->
-            <section id="screenFirst" class="slide-screen">
-                <div class="container">
+    <section class="box">
+      <div class="alert-pill">10-Days Alerts <span id="tenDayAlertsCount">0</span></div>
+      <button class="dark-btn" id="moreToolsBtn" type="button">More Tools ▾</button>
+      <div class="tools-panel" id="toolsPanel">
+        <form id="farmerForm">
+          <label for="farmerName">రైతు పేరు</label>
+          <input id="farmerName" type="text" placeholder="ఉదా: రమేష్" required />
+          <div class="row-2">
+            <div><label for="landAcres">తోట (Acres)</label><input id="landAcres" type="number" step="0.1" min="0.1" required /></div>
+            <div><label for="villageName">గ్రామం</label><input id="villageName" type="text" placeholder="ఉదా: ఏలూరు" /></div>
+          </div>
+          <button class="primary-btn" type="submit">+ Add Farmer &amp; Land</button>
+        </form>
+        <button class="ghost-btn" id="exportBtn" type="button">Download Backup (JSON)</button>
+      </div>
+    </section>
 
-                    <!-- Farmer Cards Slide Launch Banner -->
-                    <div class="slide-nav-banner">
-                        <div>
-                            <div class="slide-nav-title">🌾 Farmer Cards Slide</div>
-                            <div class="slide-nav-sub">రైతుల కార్డులు, తోటలు, Activities & History చూడటానికి స్లైడ్ చేయండి</div>
-                        </div>
-                        <button type="button" id="openFarmerCardsSlideBtn" class="slide-go-btn" onclick="goToFarmerCardsSlide()">
-                            Farmer Cards (<span id="slideFarmerCountBadge"></span>) →
-                        </button>
-                    </div>
-
-                    <!-- డాష్‌బోర్డ్ కార్డ్స్ -->
-                    <div class="dashboard">
-                        <div class="card">
-                            <h2 id="farmerCount">0</h2>
-                            <p>Active Farmers</p>
-                        </div>
-                        <div class="card">
-                            <h2 id="landCount">0</h2>
-                            <p>Active Lands</p>
-                        </div>
-                        <div class="card">
-                            <h2 id="harvestCount">0</h2>
-                            <p>Active Tasks</p>
-                        </div>
-
-                        <!-- Today Harvest Dashboard Box -->
-                        <div onclick="toggleTodayHarvestPopup()" class="card today-card">
-                            <div class="dash-label">📅 Today Harvest Alerts</div>
-                            <span id="todayHarvestBadgeCount" class="badge">0</span>
-                        </div>
-
-                        <div class="card today-summary-card">
-                            <div class="dash-label">📊 Total Today Harvest</div>
-                            <div id="todayHarvestCount" class="today-subtext">0 (0.00 Tons)</div>
-                        </div>
-
-                        <div class="card">
-                            <h2 id="totalTons">0</h2>
-                            <p>Total Tons</p>
-                        </div>
-                    </div>
-
-                    <!-- Bayata 10-Days Alerts matrame + More Tools toggle -->
-                    <div class="toolbar-strip compact-alert-strip">
-                        <div class="alert-pill" onclick="toggleHarvestPopup()">
-                            <span title="10 Days Harvest Alerts">🔔 10-Days Alerts</span>
-                            <span id="harvestBadgeCount" class="alert-pill-badge">0</span>
-                        </div>
-
-                        <button type="button" id="toggleMoreToolsBtn" class="btn-more-tools-toggle" onclick="toggleMoreToolsDrawer()">
-                            🛠️ More Tools ▾
-                        </button>
-                    </div>
-
-                    <!-- Touch chesthe lopala open ayye tools (Backup / Import, Activity CSV, Month Garden Status) -->
-                    <div id="moreToolsDrawer" class="more-tools-drawer">
-                        <div class="more-tools-header">
-                            <span>🛠️ Backup, Activity CSV & Garden Status</span>
-                            <button type="button" class="more-tools-close-btn" onclick="toggleMoreToolsDrawer(false)">✕ Close</button>
-                        </div>
-
-                        <div class="more-tools-grid">
-                            <button onclick="exportDataToExcel()" class="btn-export-xl">📥 బ్యాకప్ డౌన్‌లోడ్ (Excel Export)</button>
-                            <label class="btn-import-xl">
-                                📤 బ్యాకప్ అప్‌లోడ్ (Import)
-                                <input type="file" id="importFile" accept=".xlsx, .csv" onchange="importData(event)" style="display:none;">
-                            </label>
-
-                            <div class="date-inline-group">
-                                <input type="date" id="actStartDate" aria-label="Activity Start Date">
-                                <input type="date" id="actEndDate" aria-label="Activity End Date">
-                                <button id="downloadActivityCSV" class="btn-act-csv">📥 Activity CSV</button>
-                            </div>
-
-                            <button onclick="openMonthGardenStatusModal()" class="btn-month-status">📊 Month Garden Status</button>
-                        </div>
-                    </div>
-
-                    <!-- హార్వెస్ట్ ఎంట్రీ ఫారమ్ -->
-                    <div class="formBox" id="harvestEntrySection">
-                        <h2>Add Harvest Entry</h2>
-                        <select id="harvestFarmer">
-                            <option value="">Select Farmer</option>
-                        </select>
-
-                        <div id="harvestLandContainer" class="harvest-land-box">
-                            <span style="color: #888; font-size: 13px;">ముందుగా రైతును సెలెక్ట్ చేయండి...</span>
-                        </div>
-
-                        <label class="field-label">Harvest Date:</label>
-                        <input type="date" id="harvestDate" style="margin-bottom:10px;">
-
-                        <div style="margin-bottom: 10px;">
-                            <label class="field-label">Collection Center (కాటా):</label>
-                            <select id="harvestCC">
-                                <option value="">-- Select Collection Center --</option>
-                                <option value="Dondapudi">Dondapudi</option>
-                                <option value="Makkinavarigudem">Makkinavarigudem</option>
-                                <option value="Rajupothepalli">Rajupothepalli</option>
-                                <option value="Lakshmipuram">Lakshmipuram</option>
-                                <option value="Borrampalem">Borrampalem</option>
-                                <option value="Devulapalli">Devulapalli</option>
-                                <option value="Taduvai">Taduvai</option>
-                                <option value="Bandamcherla">Bandamcherla</option>
-                                <option value="Jeelugumilli">Jeelugumilli</option>
-                                <option value="T.Narasapuram">T.Narasapuram</option>
-                                <option value="Thirumuladevipeta">Thirumuladevipeta</option>
-                                <option value="Nimmalagudem JRG">Nimmalagudem JRG</option>
-                                <option value="Koyyalagudem">Koyyalagudem</option>
-                                <option value="Rajavaram">Rajavaram</option>
-                                <option value="Gopalapuram">Gopalapuram</option>
-                                <option value="Kuntlagudem">Kuntlagudem</option>
-                                <option value="Annadevarapeta">Annadevarapeta</option>
-                                <option value="Kamayyapalem">Kamayyapalem</option>
-                                <option value="velagapadu">velagapadu</option>
-                                <option value="Bandivarigudem">Bandivarigudem</option>
-                                <option value="Marrigudem">Marrigudem</option>
-                                <option value="Jangareddygudem">Jangareddygudem</option>
-                            </select>
-                        </div>
-
-                        <button id="saveHarvest" class="btn-save-harvest">Save Harvest Entry</button>
-                    </div>
-
-                    <!-- డేట్ రేంజ్ ఫిల్టర్ & CSV డౌన్‌లోడ్ సెక్షన్ -->
-                    <div class="topBar date-range-bar">
-                        <div class="date-col">
-                            <label class="field-label">Start Date:</label>
-                            <input type="date" id="startDate" style="margin-bottom:0;">
-                        </div>
-                        <div class="date-col">
-                            <label class="field-label">End Date:</label>
-                            <input type="date" id="endDate" style="margin-bottom:0;">
-                        </div>
-                        <div class="date-col date-btn-col">
-                            <button id="downloadCSV" class="btn-download-csv">Download CSV</button>
-                        </div>
-                    </div>
-
-                </div>
-            </section>
-
-            <!-- =====================================================
-                 SLIDE 2: FARMER CARDS SLIDE
-            ====================================================== -->
-            <section id="screenFarmerCards" class="slide-screen">
-                <div class="container">
-
-                    <div class="cards-slide-header">
-                        <button type="button" class="btn-back-slide" onclick="goToFirstInterfaceSlide()">
-                            ← First Interface
-                        </button>
-                        <div class="cards-slide-heading">
-                            <h2>Farmers List</h2>
-                            <span>రైతు కార్డుల జాబితా</span>
-                        </div>
-                        <button type="button" onclick="openFormModal('addFarmer')" class="btn-add-farmer-sm">
-                            ➕ Add New Farmer
-                        </button>
-                    </div>
-
-                    <div class="formBox farmer-cards-box">
-                        <input type="text" id="search" placeholder="రైతు పేరు, Owner ID లేదా Land ID తో వెతకండి...">
-                        <div id="farmerList" style="margin-top: 15px;"></div>
-                    </div>
-
-                </div>
-            </section>
-
+    <section class="box">
+      <h3 style="margin:0 0 12px;">Add Harvest Entry</h3>
+      <form id="harvestForm">
+        <label for="farmerSelect">Select Farmer</label>
+        <select id="farmerSelect" required><option value="">ముందుగా రైతును సెలెక్ట్ చేయండి...</option></select>
+        <label for="harvestDate">Harvest Date</label>
+        <input id="harvestDate" type="date" required />
+        <div class="row-2">
+          <div><label for="bunchCount">Bunches</label><input id="bunchCount" type="number" min="1" required /></div>
+          <div><label for="weightTons">Weight (Tons)</label><input id="weightTons" type="number" step="0.01" min="0.01" required /></div>
         </div>
-    </div>
+        <button class="primary-btn" type="submit">Save Harvest Entry</button>
+      </form>
+    </section>
 
-    <!-- Today Harvest Popup Modal -->
-    <div id="todayHarvestPopupModal" class="modal-overlay" style="display:none;">
-        <div class="modal-box-card">
-            <div class="modal-box-header">
-                <h3>ఈరోజు హార్వెస్ట్ జరిగిన రైతులు (Today Harvest)</h3>
-                <button onclick="toggleTodayHarvestPopup()" class="modal-x-btn">✕</button>
-            </div>
-            <div id="todayHarvestPopupContent" class="modal-box-scroll"></div>
-        </div>
-    </div>
+    <section class="box" id="farmersSection">
+      <h3 style="margin:0;">Farmers &amp; History</h3>
+      <div class="list" id="farmersList"></div>
+      <div class="list" id="harvestsList"></div>
+    </section>
+  </main>
 
-    <!-- 10 Days Alert Popup Box -->
-    <div id="harvestPopupModal" style="display: none; position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index: 2000; justify-content:center; align-items:center;">
-        <div style="background: white; width: 90%; max-width: 450px; border-radius: 8px; padding: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.2);">
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding-bottom: 8px;">
-                <strong style="font-size: 15px; color: #333;">10 Days Harvest Status Alerts</strong>
-                <button onclick="toggleHarvestPopup()" style="background: none; border: none; font-size: 18px; cursor: pointer; color: #888;">✕</button>
-            </div>
-            <div id="harvestPopupContent" style="max-height: 300px; overflow-y: auto; margin-top: 8px; font-size: 13px;"></div>
-        </div>
-    </div>
+  <script>
+    const SURIBASE_URL = "https://suribase-backend.onrender.com";
+    let state = { farmers: [], harvests: [] };
+    const todayStr = () => new Date().toISOString().slice(0, 10);
+    const daysDiff = (d) => Math.round((new Date(todayStr() + "T00:00:00") - new Date(d + "T00:00:00")) / 86400000);
 
-    <!-- Dynamic Modal for Adding/Editing Farmer -->
-    <div id="formModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:2000; justify-content:center; align-items:center;">
-        <div style="background:white; width:90%; max-width:420px; padding:20px; border-radius:10px; box-shadow:0 4px 10px rgba(0,0,0,0.2);">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom:1px solid #eee; padding-bottom:8px;">
-                <h3 id="formModalTitle" style="margin:0; font-size:16px; color:#1e293b;">Modal</h3>
-                <span style="font-size:20px; font-weight:bold; color:#888; cursor:pointer;" onclick="closeFormModal()">&times;</span>
-            </div>
-            <div id="formModalBody"></div>
-        </div>
-    </div>
+    async function loadFromSuriBase() {
+      try {
+        const res = await fetch(`${SURIBASE_URL}/api/data`);
+        if (!res.ok) throw new Error("Load failed");
+        const data = await res.json();
+        state.farmers = data.farmers || [];
+        state.harvests = data.harvests || [];
+        render();
+      } catch (e) {
+        alert("SuriBase URL చెక్ చేయండి (లేదా సర్వర్ ఆన్‌లో ఉందా చూడండి).");
+      }
+    }
 
-    <script>
-        function toggleMoreToolsDrawer(forceOpen) {
-            const drawer = document.getElementById("moreToolsDrawer");
-            const btn = document.getElementById("toggleMoreToolsBtn");
-            if (!drawer) return;
-            const nextState = typeof forceOpen === "boolean"
-                ? forceOpen
-                : !drawer.classList.contains("open");
-            drawer.classList.toggle("open", nextState);
-            if (btn) {
-                btn.innerHTML = nextState ? "🛠️ More Tools ▴" : "🛠️ More Tools ▾";
-            }
-        }
+    function render() {
+      const today = todayStr();
+      const todayHarvests = state.harvests.filter(h => h.date === today);
+      const todayTons = todayHarvests.reduce((s, h) => s + Number(h.tons || 0), 0);
+      const totalTons = state.harvests.reduce((s, h) => s + Number(h.tons || 0), 0);
+      const tenDayAlerts = state.farmers.filter(f => {
+        const fh = state.harvests.filter(h => h.farmerId === f.id).sort((a, b) => b.date.localeCompare(a.date));
+        return !fh.length || daysDiff(fh[0].date) >= 10;
+      });
 
-        function toggleBackupImportSection(forceOpen) {
-            toggleMoreToolsDrawer(typeof forceOpen === "boolean" ? forceOpen : true);
-        }
-    </script>
-    <script src="script.js"></script>
-    <!-- Cloud sync is handled by script.js via Firebase Realtime Database. -->
+      document.getElementById("farmerCardsBtn").textContent = `Farmer Cards (${state.farmers.length}) →`;
+      document.getElementById("activeFarmersCount").textContent = state.farmers.length;
+      document.getElementById("activeLandsCount").textContent = state.farmers.length;
+      document.getElementById("activeTasksCount").textContent = tenDayAlerts.length;
+      document.getElementById("todayAlertsCount").textContent = todayHarvests.length;
+      document.getElementById("todayHarvestTons").textContent = `${todayHarvests.length} (${todayTons.toFixed(2)} Tons)`;
+      document.getElementById("totalTonsCount").textContent = totalTons.toFixed(2);
+      document.getElementById("tenDayAlertsCount").textContent = tenDayAlerts.length;
+
+      const select = document.getElementById("farmerSelect");
+      const prev = select.value;
+      select.innerHTML = `<option value="">ముందుగా రైతును సెలెక్ట్ చేయండి...</option>` +
+        state.farmers.map(f => `<option value="${f.id}">${f.name} (${f.acres} acres)</option>`).join("");
+      if (state.farmers.some(f => f.id === prev)) select.value = prev;
+
+      document.getElementById("farmersList").innerHTML = state.farmers.length
+        ? state.farmers.map(f => `<div class="item"><div><strong>${f.name}</strong><small>${f.acres} Acres${f.village ? " • " + f.village : ""}</small></div><button class="del-btn" type="button" onclick="deleteFarmer('${f.id}')">Delete</button></div>`).join("")
+        : `<small style="color:#6b7280;">ఇంకా రైతులు లేరు.</small>`;
+
+      document.getElementById("harvestsList").innerHTML = state.harvests.map(h => {
+        const f = state.farmers.find(x => x.id === h.farmerId);
+        return `<div class="item"><div><strong>${f ? f.name : "Unknown"} — ${Number(h.tons).toFixed(2)} Tons</strong><small>Date: ${h.date} • Bunches: ${h.bunches}</small></div><button class="del-btn" type="button" onclick="deleteHarvest('${h.id}')">Remove</button></div>`;
+      }).join("");
+    }
+
+    window.deleteFarmer = async (id) => { await fetch(`${SURIBASE_URL}/api/farmers/${id}`, { method: "DELETE" }); await loadFromSuriBase(); };
+    window.deleteHarvest = async (id) => { await fetch(`${SURIBASE_URL}/api/harvests/${id}`, { method: "DELETE" }); await loadFromSuriBase(); };
+
+    document.getElementById("moreToolsBtn").addEventListener("click", () => document.getElementById("toolsPanel").classList.toggle("open"));
+    document.getElementById("farmerCardsBtn").addEventListener("click", () => document.getElementById("farmersSection").scrollIntoView({ behavior: "smooth" }));
+
+    document.getElementById("farmerForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await fetch(`${SURIBASE_URL}/api/farmers`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: document.getElementById("farmerName").value.trim(),
+          acres: parseFloat(document.getElementById("landAcres").value),
+          village: document.getElementById("villageName").value.trim()
+        })
+      });
+      e.target.reset();
+      await loadFromSuriBase();
+    });
+
+    document.getElementById("harvestForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await fetch(`${SURIBASE_URL}/api/harvests`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          farmerId: document.getElementById("farmerSelect").value,
+          date: document.getElementById("harvestDate").value,
+          bunches: parseInt(document.getElementById("bunchCount").value, 10) || 0,
+          tons: parseFloat(document.getElementById("weightTons").value)
+        })
+      });
+      e.target.reset();
+      document.getElementById("harvestDate").value = todayStr();
+      await loadFromSuriBase();
+    });
+
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `suribase-backup-${todayStr()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("harvestDate").value = todayStr();
+    loadFromSuriBase();
+  </script>
 </body>
 </html>
