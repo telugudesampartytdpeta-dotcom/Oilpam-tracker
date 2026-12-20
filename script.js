@@ -39,6 +39,67 @@ function getCurrentTimeStr() {
     return `${hh}:${mm}`;
 }
 
+function getCurrentTime12Str() {
+    return new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true });
+}
+
+function lockAutoFilledActivityFields() {
+    const ids = [
+        // New Farmer Activities (Plantation Extension / Grounding Followup) stay fully editable.
+        "cmOwnerCode", "cmLandId", "cmExtentAcres", "hvOwnerCode", "hvLandId", "hvExtentAcres",
+        "gvActFarmerName", "gvActSupplierCode", "gvActOwnerCode",
+        "ofSupplierCode", "rfSupplierId", "scLandId", "scOwnerId", "fdCode",
+        "ygLandId", "ygOwnerId", "ygOwnerName", "fdFarmerName", "mFarmerName", "mOwnerId", "mLandId", "mLandArea"
+    ];
+    ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.readOnly = true;
+            el.setAttribute("readonly", "readonly");
+            el.style.backgroundColor = "#f1f5f9";
+            el.style.color = "#475569";
+            el.style.cursor = "not-allowed";
+        }
+    });
+}
+
+function validateVisibleRequiredActivityFields() {
+    const body = document.getElementById("faModalBody");
+    if (!body) return true;
+    const visible = el => !!(el && el.offsetParent !== null);
+    const labels = Array.from(body.querySelectorAll("label"));
+    for (const label of labels) {
+        if (!label.textContent.includes("*")) continue;
+        const wrap = label.parentElement;
+        if (!wrap || !visible(wrap)) continue;
+        const controls = Array.from(wrap.querySelectorAll("input:not([type=radio]):not([type=checkbox]), select, textarea"));
+        if (controls.some(c => visible(c) && !String(c.value || "").trim())) {
+            alert(`${label.textContent.replace('*','').trim()} తప్పనిసరిగా నింపండి.`);
+            return false;
+        }
+        const radios = Array.from(wrap.querySelectorAll('input[type="radio"]'));
+        if (radios.length && !radios.some(r => r.checked)) {
+            alert(`${label.textContent.replace('*','').trim()} ఎంచుకోండి.`);
+            return false;
+        }
+        const checks = Array.from(wrap.querySelectorAll('input[type="checkbox"]'));
+        if (checks.length && !checks.some(c => c.checked)) {
+            alert(`${label.textContent.replace('*','').trim()} ఎంచుకోండి.`);
+            return false;
+        }
+    }
+    const ti = document.getElementById("faTimeIn")?.value.trim() || "";
+    const to = document.getElementById("faTimeOut")?.value.trim() || "";
+    // Accept both 12-hour (09:30 AM) and 24-hour (06:00 / 18:00) input.
+    const time12 = /^(0?[1-9]|1[0-2]):[0-5][0-9]\s?(AM|PM)$/i;
+    const time24 = /^([01]?[0-9]|2[0-3]):[0-5][0-9]$/;
+    if (!(time12.test(ti) || time24.test(ti)) || !(time12.test(to) || time24.test(to))) {
+        alert("సరైన సమయం నమోదు చేయండి. ఉదా: 09:30 AM లేదా 18:00");
+        return false;
+    }
+    return true;
+}
+
 function parseLocalDate(dateStr) {
     if (!dateStr) return new Date();
     const str = String(dateStr).trim();
@@ -750,11 +811,81 @@ function buildSingleFarmerCardHtml(farmer, fIdx) {
             ${landsHtml}
             <div style="display:flex; flex-direction:column; gap:7px; margin-top:14px; padding-top:12px; border-top:1px solid #f1f5f9;">
                 <button onclick="viewFieldActivities(${fIdx})" style="width:100%; background:#0d9488; color:white; border:none; padding:9px 12px; border-radius:6px; cursor:pointer; font-size:13px; font-weight:600;">📋 Activities (${actCount})</button>
+                <button onclick="openFarmerServiceRequest(${fIdx})" style="width:100%; background:#7c3aed; color:white; border:none; padding:9px 12px; border-radius:6px; cursor:pointer; font-size:13px; font-weight:600;">🧾 Farmer Services</button>
                 <button onclick="viewFarmerFullHistory(${fIdx})" style="width:100%; background:#0ea5e9; color:white; border:none; padding:9px 12px; border-radius:6px; cursor:pointer; font-size:13px; font-weight:600;">📜 History</button>
                 <button onclick="openFormModal('editFarmer', ${fIdx})" style="width:100%; background:#3b82f6; color:white; border:none; padding:9px 12px; border-radius:6px; cursor:pointer; font-size:13px; font-weight:600;">✏️ Edit</button>
                 <button onclick="deleteFarmer(${fIdx})" style="width:100%; background:#ef4444; color:white; border:none; padding:9px 12px; border-radius:6px; cursor:pointer; font-size:13px; font-weight:600;">🗑️</button>
             </div>
         </div>`;
+}
+
+const FARMER_SERVICE_DB_URL = "https://oilpam-tracker-default-rtdb.firebaseio.com";
+
+async function openFarmerServiceRequest(fIdx) {
+    const farmer = farmers[fIdx];
+    if (!farmer) return;
+    const cluster = String(farmer.cluster || (farmer.lands?.[0]?.cluster) || "").trim();
+    const faName = String(currentFAName || localStorage.getItem("nbl_current_fa_name") || "").trim();
+    if (!cluster) { alert("ఈ రైతుకు Cluster వివరాలు లేవు. ముందుగా Farmer Dataలో Cluster సరిచేయండి."); return; }
+    if (!farmer.name || !farmer.owner || !faName) { alert("Farmer Name, Owner ID, FA Name తప్పనిసరిగా ఉండాలి."); return; }
+
+    const defaults = ["Statement", "Duplicate Card"];
+    let saved = [];
+    try { saved = JSON.parse(localStorage.getItem("nbl_farmer_service_options") || "[]"); } catch (_) {}
+    const services = [...new Set([...defaults, ...saved].map(x => String(x).trim()).filter(Boolean))];
+
+    const overlay = document.createElement("div");
+    overlay.id = "farmerServiceChooser";
+    overlay.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.58);z-index:100000;display:flex;align-items:center;justify-content:center;padding:18px;";
+    overlay.innerHTML = `
+      <div style="background:#fff;width:100%;max-width:420px;border-radius:16px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.25);">
+        <h3 style="margin:0 0 14px;color:#172033;">🧾 Farmer Services</h3>
+        <label style="display:block;font-weight:600;margin-bottom:7px;">Service ఎంచుకోండి</label>
+        <select id="farmerServiceSelect" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;">
+          ${services.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("")}
+          <option value="__add__">＋ కొత్త Service Add చేయండి</option>
+        </select>
+        <div id="farmerServiceNewWrap" style="display:none;margin-top:12px;">
+          <label style="display:block;font-weight:600;margin-bottom:7px;">కొత్త Service పేరు</label>
+          <input id="farmerServiceNew" type="text" placeholder="Service పేరు నమోదు చేయండి" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;">
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:20px;">
+          <button type="button" id="farmerServiceCancel" style="padding:10px 16px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:8px;">Cancel</button>
+          <button type="button" id="farmerServiceSend" style="padding:10px 18px;border:0;background:#7c3aed;color:white;border-radius:8px;font-weight:700;">Submit Request</button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    const select = overlay.querySelector("#farmerServiceSelect");
+    const newWrap = overlay.querySelector("#farmerServiceNewWrap");
+    select.addEventListener("change", () => { newWrap.style.display = select.value === "__add__" ? "block" : "none"; });
+    overlay.querySelector("#farmerServiceCancel").onclick = () => overlay.remove();
+    overlay.querySelector("#farmerServiceSend").onclick = async () => {
+        let service = select.value === "__add__" ? overlay.querySelector("#farmerServiceNew").value.trim() : select.value;
+        if (!service || service === "__add__") { alert("Service ఎంచుకోండి లేదా కొత్త పేరు నమోదు చేయండి."); return; }
+        if (!services.includes(service)) {
+            services.push(service);
+            localStorage.setItem("nbl_farmer_service_options", JSON.stringify(services.filter(v => !defaults.includes(v))));
+        }
+        const request = {
+            farmerName: String(farmer.name || "").trim(), ownerId: String(farmer.owner || "").trim(),
+            supplierId: extract1600SupplierId(farmer) || String(farmer.supplierId || ""),
+            cluster, faName, service, status: "Pending", createdAt: Date.now()
+        };
+        const sendBtn = overlay.querySelector("#farmerServiceSend");
+        sendBtn.disabled = true; sendBtn.textContent = "Sending...";
+        try {
+            const response = await fetch(`${FARMER_SERVICE_DB_URL}/farmer_service_requests.json`, {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request)
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            overlay.remove();
+            alert(`${service} Request విజయవంతంగా పంపబడింది. Admin Appలో కనిపిస్తుంది.`);
+        } catch (error) {
+            console.error("Farmer service request failed:", error);
+            sendBtn.disabled = false; sendBtn.textContent = "Submit Request";
+            alert("Request పంపలేకపోయాం. Internet/Firebase connection తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.");
+        }
+    };
 }
 
 function renderFarmerCards(filteredData = null, resetLimit = true) {
@@ -930,6 +1061,7 @@ function toggleActivitySections() {
     if (actVal === "Yielding Gardens Management") {
         toggleCropSubSections();
     }
+    lockAutoFilledActivityFields();
 }
 
 function viewFieldActivities(fIdx) {
@@ -965,12 +1097,19 @@ function viewFieldActivities(fIdx) {
     const defaultSupplierName = farmer.supplier || "";
     const defaultSupplierCode = extract1600SupplierId(farmer);
 
-    const radioListHtml = FIELD_ACTIVITY_OPTIONS.map((opt, idx) => `
+    const newFarmerActivityOptions = ["Plantation Extension", "Grounding Followup"];
+    const regularFarmerActivityOptions = FIELD_ACTIVITY_OPTIONS.filter(opt => !newFarmerActivityOptions.includes(opt));
+    const renderActivityRadio = (opt, idx, checkedFirst = false) => `
         <label style="display:flex; align-items:center; gap:14px; padding:11px 14px; cursor:pointer; font-size:15px; color:#1f2937; background:#ffffff; border-bottom:1px solid #f3f4f6;">
-            <input type="radio" name="faActivityRadio" value="${escapeHtml(opt)}" ${idx === 0 ? "checked" : ""} onchange="toggleActivitySections()" style="width:20px; height:20px; accent-color:#0f766e; cursor:pointer; margin:0;">
+            <input type="radio" name="faActivityRadio" value="${escapeHtml(opt)}" ${checkedFirst ? "checked" : ""} onchange="toggleActivitySections()" style="width:20px; height:20px; accent-color:#0f766e; cursor:pointer; margin:0;">
             <span>${escapeHtml(opt)}</span>
-        </label>
-    `).join("");
+        </label>`;
+    const radioListHtml = `
+        <div style="padding:10px 14px; background:#ecfdf5; color:#047857; font-weight:800; border-bottom:1px solid #a7f3d0;">🌱 New Farmer Activities</div>
+        ${newFarmerActivityOptions.map((opt, idx) => renderActivityRadio(opt, idx, idx === 0)).join("")}
+        <div style="padding:10px 14px; background:#eff6ff; color:#1d4ed8; font-weight:800; border-bottom:1px solid #bfdbfe;">🌴 Regular Farmer Activities</div>
+        ${regularFarmerActivityOptions.map(opt => renderActivityRadio(opt, -1, false)).join("")}
+    `;
 
     const makeRadios = (name, arr, onChangeFn = "") => arr.map(v => `
         <label style="display:flex; align-items:center; gap:10px; padding:7px 4px; cursor:pointer; font-size:14px; color:#1f2937;">
@@ -1460,11 +1599,11 @@ function viewFieldActivities(fIdx) {
                 </div>
                 <div>
                     <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">Time -in *</label>
-                    <input type="text" id="faTimeIn" value="${getCurrentTimeStr()}" placeholder="Enter your answer" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #d1d5db; border-radius:6px; font-size:14px;">
+                    <input type="text" id="faTimeIn" value="${getCurrentTime12Str()}" placeholder="hh:mm AM/PM" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #d1d5db; border-radius:6px; font-size:14px;">
                 </div>
                 <div>
                     <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">Time-out *</label>
-                    <input type="text" id="faTimeOut" placeholder="Enter your answer" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #d1d5db; border-radius:6px; font-size:14px;">
+                    <input type="text" id="faTimeOut" placeholder="hh:mm AM/PM" style="width:100%; box-sizing:border-box; padding:9px 10px; background:#ffffff; border:1px solid #d1d5db; border-radius:6px; font-size:14px;">
                 </div>
                 <div>
                     <label style="display:block; font-size:13px; font-weight:600; color:#1f2937; margin-bottom:4px;">Running Kms *</label>
@@ -1478,6 +1617,7 @@ function viewFieldActivities(fIdx) {
     `;
 
     toggleActivitySections();
+    lockAutoFilledActivityFields();
     renderFAList(fIdx);
     modal.style.display = "flex";
 }
@@ -1564,6 +1704,7 @@ function renderFAList(fIdx) {
 
 function saveFieldActivity(fIdx) {
     if (!farmers[fIdx]) return;
+    if (!validateVisibleRequiredActivityFields()) return;
     const date = normalizeDateStr(document.getElementById("faDate").value);
     const faStaffEl = document.getElementById("faStaffName");
     const faName = faStaffEl ? faStaffEl.value.trim() : currentFAName;
@@ -2807,16 +2948,17 @@ function openFormModal(formType, paramIndex = null) {
         title.innerText = "➕ కొత్త రైతు / తోట జోడించండి (Owner ID Group)";
         body.innerHTML = `
             <div style="display:flex; flex-direction:column; gap:10px;">
-                <input type="text" id="mOwnerId" placeholder="Owner ID / Code (ముఖ్యం)" style="padding:10px; border:1px solid #0f766e; border-radius:5px; font-size:14px;">
-                <input type="text" id="mFarmerName" placeholder="రైతు పేరు" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
-                <input type="text" id="mSapId" placeholder="Supplier ID (1600...)" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
+                <div style="font-weight:800; color:#0f766e; padding:2px 0;">కొత్త రైతు వివరాలు</div>
+                <input type="text" id="mFarmerName" placeholder="Owner Name / రైతు పేరు *" required style="padding:10px; border:1px solid #0f766e; border-radius:5px; font-size:14px;">
+                <input type="text" id="mOwnerId" placeholder="Owner ID *" required style="padding:10px; border:1px solid #0f766e; border-radius:5px; font-size:14px;">
+                <input type="text" id="mLandId" placeholder="Land ID *" required style="padding:10px; border:1px solid #0f766e; border-radius:5px; font-size:14px;">
+                <input type="text" id="mSapId" placeholder="Supplier ID *" required style="padding:10px; border:1px solid #0f766e; border-radius:5px; font-size:14px;">
+                <input type="tel" id="mPhone" placeholder="Phone Number *" required inputmode="numeric" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
+                <input type="number" id="mLandArea" placeholder="Land Area / Acres *" required min="0.01" step="any" style="padding:10px; border:1px solid #0f766e; border-radius:5px; font-size:14px;">
                 <input type="text" id="mCluster" placeholder="Cluster No." style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
-                <input type="text" id="mPhone" placeholder="Phone Number" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="text" id="mPlantYear" placeholder="Plantation Year (e.g. 2020)" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
-                <input type="text" id="mLandId" placeholder="Land ID / Land Code" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="text" id="mOldLandId" placeholder="Old Land ID (Optional)" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <input type="text" id="mSurveyNo" placeholder="Survey Number (Optional)" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
-                <input type="number" id="mLandArea" placeholder="Land Area / Acres (Optional)" step="any" style="padding:10px; border:1px solid #ccc; border-radius:5px; font-size:14px;">
                 <button onclick="saveModalFarmer()" style="background:#10b981; color:white; border:none; padding:10px; border-radius:5px; font-weight:bold; cursor:pointer; font-size:14px; margin-top:5px;">Save Farmer / Land</button>
             </div>
         `;
@@ -2857,14 +2999,19 @@ function saveModalFarmer() {
     const surveyNumber = document.getElementById("mSurveyNo") ? document.getElementById("mSurveyNo").value.trim() : "";
     const area = document.getElementById("mLandArea") ? parseFloat(document.getElementById("mLandArea").value) || 0 : 0;
 
-    if (!owner && !name) {
-        alert("Owner ID లేదా రైతు పేరు నమోదు చేయండి!");
+    if (!name || !owner || !landId || !sup1600 || !phone || !(area > 0)) {
+        alert("Owner Name, Owner ID, Land ID, Supplier ID, Phone Number, Acres వివరాలన్నీ నమోదు చేయండి!");
+        return;
+    }
+    if (phone.replace(/\D/g, "").length < 10) {
+        alert("సరైన 10 అంకెల Phone Number నమోదు చేయండి!");
         return;
     }
 
     const candidateObj = {
-        name: name || "Unknown Farmer",
+        name: name,
         owner: owner,
+        farmerType: "new",
         sap: sup1600,
         supplierId: sup1600,
         phone: phone,
@@ -3457,8 +3604,10 @@ function saveNewFarmerLand() {
   function setSession(sess) {
     try {
       const str = JSON.stringify(sess);
-      sessionStorage.setItem(SESSION_KEY, str);
-      localStorage.setItem(SESSION_KEY, str);
+      const remember = !!document.getElementById("cLoginRememberMe")?.checked;
+      sessionStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(SESSION_KEY);
+      (remember ? localStorage : sessionStorage).setItem(SESSION_KEY, str);
     } catch (_) {}
   }
 
@@ -3876,6 +4025,7 @@ function saveNewFarmerLand() {
         <div style="display:flex; flex-direction:column; gap:10px;">
           <input id="cLoginClusterId" type="text" placeholder="Cluster ID (ఉదా: 104)" style="padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px;">
           <input id="cLoginPin" type="password" placeholder="PIN / Password" style="padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#334155;"><input id="cLoginRememberMe" type="checkbox"> Remember Me</label>
           <button id="cLoginSubmitBtn" type="button" style="background:#0f766e; color:#fff; border:none; padding:11px; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer;">Login & Load Cluster Data</button>
           <div id="cLoginStatusMsg" style="font-size:12px; color:#dc2626; min-height:18px;"></div>
         </div>
